@@ -1,0 +1,363 @@
+import { isTypeable, type AllowedLayer } from './layout'
+import {
+  DEFAULTS,
+  empiricalBayesWeakKeys,
+  rankWeakBigrams,
+  rankWeakKeys,
+  selectFocusKeys,
+  type RankingOptions,
+} from './stats'
+import type { ProfileStats } from './stats'
+import type { ProfileLearningState } from './adaptation'
+import type { SessionKind, SessionSummary } from './types'
+
+/**
+ * Session planning. The block structure is owned by
+ * `docs/TRAINING_ENGINE.md` §8; this module only builds a deterministic,
+ * explainable plan from current statistics.
+ */
+
+export type BlockKind = 'warmup' | 'focusA' | 'focusB' | 'integration' | 'flow'
+
+export interface SessionPlanBlock {
+  kind: BlockKind
+  minutes: number
+  focusKeys: string[]
+  reviewKeys: string[]
+  bigrams: string[]
+  allowedLayers: AllowedLayer[]
+}
+
+export interface FocusKey {
+  key: string
+  score: number
+  reason: string
+}
+
+export interface SessionPlan {
+  profileId: string
+  kind: SessionKind
+  seed: number
+  createdAt: number
+  targetWpm: number
+  blocks: SessionPlanBlock[]
+  focus: FocusKey[]
+  reviewKeys: string[]
+  bigrams: string[]
+  notes: string[]
+}
+
+export interface PlanInput {
+  profile: ProfileStats
+  kind: SessionKind
+  now: number
+  seed: number
+  targetWpm?: number
+  learningState?: ProfileLearningState
+}
+
+const BLOCKS: ReadonlyArray<{ kind: BlockKind; minutes: number }> = [
+  { kind: 'warmup', minutes: 2 },
+  { kind: 'focusA', minutes: 3 },
+  { kind: 'focusB', minutes: 3 },
+  { kind: 'integration', minutes: 4 },
+  { kind: 'flow', minutes: 2 },
+]
+
+export function layersFor(kind: SessionKind): AllowedLayer[] {
+  return kind === 'code'
+    ? ['base', 'shift', 'altgr', 'dead']
+    : ['base', 'shift']
+}
+
+export function defaultTargetWpm(kind: SessionKind): number {
+  return kind === 'code'
+    ? DEFAULTS.codeTargetWpm
+    : DEFAULTS.naturalTargetWpm
+}
+
+export function planNextSession(input: PlanInput): SessionPlan {
+  const targetWpm = input.targetWpm ?? defaultTargetWpm(input.kind)
+  const allowedLayers = layersFor(input.kind)
+  const rankingOptions: RankingOptions = {
+    targetWpm,
+    now: input.now,
+    keyAttemptsGate: DEFAULTS.keyAttemptsGate,
+    timingSamplesGate: DEFAULTS.timingSamplesGate,
+    bigramAttemptsGate: DEFAULTS.bigramAttemptsGate,
+    speedWeight: DEFAULTS.speedWeight,
+    errorWeight: DEFAULTS.errorWeight,
+    errorReference: DEFAULTS.errorReference,
+  }
+
+  // Focus must be producible by the profile's content class.
+  const accepted = new Set(input.learningState?.acceptedLimitations ?? [])
+  const mastered = new Set(
+    input.learningState?.keys
+      .filter((key) => key.status === 'mastered')
+      .map((key) => key.key) ?? [],
+  )
+  const gatedRanks = rankWeakKeys(input.profile, rankingOptions).filter(
+    (rank) =>
+      rank.score > 0.01 &&
+      isTypeable(rank.key, allowedLayers) &&
+      !accepted.has(rank.key) &&
+      !mastered.has(rank.key),
+  )
+  const earlyRanks =
+    gatedRanks.length >= 2
+      ? []
+      : empiricalBayesWeakKeys(input.profile, rankingOptions).filter(
+          (rank) =>
+            isTypeable(rank.key, allowedLayers) &&
+            !accepted.has(rank.key) &&
+            !mastered.has(rank.key),
+        )
+  const ranks = [...gatedRanks, ...earlyRanks]
+  const rankByKey = new Map(ranks.map((rank) => [rank.key, rank]))
+  const stickyRanks = (input.learningState?.focusKeys ?? [])
+    .map((key) => rankByKey.get(key))
+    .filter((rank) => rank !== undefined)
+  const focusRanks = selectFocusKeys(
+    [
+      ...stickyRanks,
+      ...ranks.filter((rank) => !stickyRanks.includes(rank)),
+    ],
+    2,
+  )
+  const focus: FocusKey[] = focusRanks.map((rank) => ({
+    key: rank.key,
+    score: rank.score,
+    reason: rank.reason,
+  }))
+  const focusKeys = focus.map((entry) => entry.key)
+  const reviewKeys = (input.learningState?.reviewKeys ?? [])
+    .filter((key) => isTypeable(key, allowedLayers))
+    .slice(0, 4)
+
+  const allBigrams =
+    focusKeys.length === 0
+      ? []
+      : rankWeakBigrams(input.profile, focusKeys, rankingOptions, 4).map(
+          (rank) => rank.bigram,
+        )
+
+  const notes: string[] = []
+  if (input.profile.totalSessions === 0) {
+    notes.push('First session: no historical statistics yet.')
+  }
+  if (focus.length === 0) {
+    notes.push(
+      accepted.size > 0 || mastered.size > 0
+        ? 'Balanced practice: focus keys are mastered or paused.'
+        : `Baseline session: building ${DEFAULTS.keyAttemptsGate} attempts per key.`,
+    )
+  } else if (focus.length === 1) {
+    notes.push('Focusing on a single key ready for targeted practice.')
+  }
+  if (reviewKeys.length > 0) {
+    notes.push(`Due for review: ${reviewKeys.join(', ')}.`)
+  }
+  if (accepted.size > 0) {
+    notes.push(
+      `Temporarily paused keys: ${[...accepted].sort().join(', ')}.`,
+    )
+  }
+
+  const blocks: SessionPlanBlock[] = BLOCKS.map((block) => {
+    switch (block.kind) {
+      case 'focusA':
+        return {
+          ...block,
+          focusKeys: focusKeys.slice(0, 1),
+          reviewKeys: [],
+          bigrams: filterBigrams(allBigrams, focusKeys.slice(0, 1)),
+          allowedLayers,
+        }
+      case 'focusB':
+        return {
+          ...block,
+          focusKeys: focusKeys.slice(1, 2),
+          reviewKeys: [],
+          bigrams: filterBigrams(allBigrams, focusKeys.slice(1, 2)),
+          allowedLayers,
+        }
+      case 'integration':
+        return {
+          ...block,
+          focusKeys,
+          reviewKeys,
+          bigrams: allBigrams,
+          allowedLayers,
+        }
+      case 'warmup':
+      case 'flow':
+      default:
+        return {
+          ...block,
+          focusKeys: [],
+          reviewKeys: [],
+          bigrams: [],
+          allowedLayers,
+        }
+    }
+  })
+
+  return {
+    profileId: input.profile.profileId,
+    kind: input.kind,
+    seed: input.seed,
+    createdAt: input.now,
+    targetWpm,
+    blocks,
+    focus,
+    reviewKeys,
+    bigrams: allBigrams,
+    notes,
+  }
+}
+
+export function totalMinutes(plan: SessionPlan): number {
+  return plan.blocks.reduce((sum, block) => sum + block.minutes, 0)
+}
+
+function filterBigrams(
+  bigrams: readonly string[],
+  focusKeys: readonly string[],
+): string[] {
+  if (focusKeys.length === 0) return []
+  const focus = new Set(focusKeys)
+  return bigrams.filter((bigram) =>
+    Array.from(bigram).some((char) => focus.has(char)),
+  )
+}
+
+export interface PaceProgressionDecision {
+  action: 'advance' | 'ease' | 'hold'
+  recommendedWpm: number
+  reason: string | null
+}
+
+/**
+ * Closed-loop target-pace controller (Zone of Proximal Development: 96–98.5%
+ * first-pass accuracy). Evaluates the 3 most recent completed sessions.
+ */
+export function evaluatePaceProgression(
+  summaries: readonly Pick<
+    SessionSummary,
+    'profileId' | 'completed' | 'startedAtEpoch' | 'metrics'
+  >[],
+  profileId: string,
+  currentTargetWpm: number,
+): PaceProgressionDecision {
+  const recent = summaries
+    .filter((s) => s.profileId === profileId && s.completed)
+    .slice()
+    .sort((a, b) => b.startedAtEpoch - a.startedAtEpoch)
+    .slice(0, 3)
+
+  if (recent.length < 3) {
+    return { action: 'hold', recommendedWpm: currentTargetWpm, reason: null }
+  }
+
+  if (recent.every((s) => s.metrics.firstPassAccuracy < 0.96)) {
+    const eased = Math.max(20, Math.round(currentTargetWpm * 0.9))
+    return {
+      action: 'ease',
+      recommendedWpm: eased,
+      reason: `Last 3 sessions were under 96% accuracy — easing target to ${eased} WPM.`,
+    }
+  }
+
+  if (
+    recent.every(
+      (s) =>
+        s.metrics.firstPassAccuracy >= 0.975 &&
+        s.metrics.netWPM >= currentTargetWpm,
+    )
+  ) {
+    const next = Math.min(180, currentTargetWpm + 2)
+    if (next > currentTargetWpm) {
+      return {
+        action: 'advance',
+        recommendedWpm: next,
+        reason: `3 clean sessions at ${currentTargetWpm}+ WPM and ≥97.5% accuracy — ready for ${next} WPM.`,
+      }
+    }
+  }
+
+  return { action: 'hold', recommendedWpm: currentTargetWpm, reason: null }
+}
+
+export interface TargetedDrillInput {
+  profileId: string
+  kind: SessionKind
+  focusKeys: readonly string[]
+  bigrams?: readonly string[]
+  targetWpm?: number
+  minutes?: number
+  now: number
+  seed: number
+}
+
+/**
+ * Builds an interleaved contextual micro-drill plan (~90 seconds default):
+ * short anchor warm-up → focused interleaved target block → calm flow close.
+ */
+export function planTargetedDrill(input: TargetedDrillInput): SessionPlan {
+  const allowedLayers = layersFor(input.kind)
+  const targetWpm = input.targetWpm ?? defaultTargetWpm(input.kind)
+  const totalMins = Math.max(1, input.minutes ?? 2)
+  const validKeys = [...new Set(input.focusKeys)].filter((k) =>
+    isTypeable(k, allowedLayers),
+  )
+  const validBigrams = [...new Set(input.bigrams ?? [])].filter((b) =>
+    isTypeable(b, allowedLayers),
+  )
+
+  const focus: FocusKey[] = validKeys.slice(0, 4).map((key) => ({
+    key,
+    score: 1,
+    reason: 'Targeted micro-drill',
+  }))
+
+  const blocks: SessionPlanBlock[] = [
+    {
+      kind: 'warmup',
+      minutes: Number((totalMins * 0.15).toFixed(2)),
+      focusKeys: [],
+      reviewKeys: [],
+      bigrams: [],
+      allowedLayers,
+    },
+    {
+      kind: 'integration',
+      minutes: Number((totalMins * 0.7).toFixed(2)),
+      focusKeys: validKeys,
+      reviewKeys: [],
+      bigrams: validBigrams,
+      allowedLayers,
+    },
+    {
+      kind: 'flow',
+      minutes: Number((totalMins * 0.15).toFixed(2)),
+      focusKeys: [],
+      reviewKeys: [],
+      bigrams: [],
+      allowedLayers,
+    },
+  ]
+
+  return {
+    profileId: input.profileId,
+    kind: input.kind,
+    seed: input.seed,
+    createdAt: input.now,
+    targetWpm,
+    blocks,
+    focus,
+    reviewKeys: [],
+    bigrams: validBigrams,
+    notes: ['Interleaved targeted micro-drill.'],
+  }
+}

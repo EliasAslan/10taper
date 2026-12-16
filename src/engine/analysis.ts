@@ -1,0 +1,625 @@
+import type { ProfileLearningState } from './adaptation'
+import { charToKey, fingerFor } from './layout'
+import { median, percentile } from './metrics'
+import type { SessionPlan } from './planner'
+import { DEFAULTS, targetTimeMs, type ProfileStats } from './stats'
+import type { InsertWrongEvent, SessionSummary } from './types'
+
+/**
+ * Pure error analysis, position-chunk session timelines, sparse confusion
+ * matrices, and auditable coach narratives.
+ *
+ * Strictly pure: no DOM, React, storage, `Date.now()`, or `Math.random()`.
+ * Never claims to measure which physical finger was used — labels are strictly
+ * observable physical key geometry or *intended* finger assignment.
+ */
+
+export interface TimelineChunk {
+  index: number
+  start: number
+  end: number
+  progressPct: number
+  wpm: number | null
+  errors: number
+  errorKeys: string[]
+}
+
+export interface SessionTimeline {
+  chunks: TimelineChunk[]
+  consistencyPct: number | null
+  p50Ms: number | null
+  p90Ms: number | null
+  sampleCount: number
+}
+
+const DAY_MS = 86_400_000
+
+export function buildSessionTimeline(
+  summary: Pick<SessionSummary, 'target' | 'samples' | 'errors'>,
+): SessionTimeline {
+  const sampleValues = summary.samples.map((sample) => sample.ms)
+  const p50Ms = median(sampleValues)
+  const p90Ms = percentile(sampleValues, 0.9)
+
+  let consistencyPct: number | null = null
+  if (
+    sampleValues.length >= DEFAULTS.timingSamplesGate &&
+    p50Ms !== null &&
+    p90Ms !== null &&
+    p50Ms > 0
+  ) {
+    const spread = Math.max(0, (p90Ms - p50Ms) / p50Ms)
+    consistencyPct = Math.round(100 * (1 - Math.min(1, spread)))
+  }
+
+  const totalLen = Array.from(summary.target).length
+  if (totalLen === 0) {
+    return {
+      chunks: [],
+      consistencyPct,
+      p50Ms,
+      p90Ms,
+      sampleCount: sampleValues.length,
+    }
+  }
+
+  const chunkCount = Math.min(16, Math.max(4, Math.ceil(totalLen / 45)))
+  const chunkSize = Math.max(1, Math.ceil(totalLen / chunkCount))
+  const chunks: TimelineChunk[] = []
+
+  for (let i = 0; i < chunkCount; i += 1) {
+    const start = i * chunkSize
+    if (start >= totalLen) break
+    const end = Math.min(totalLen, start + chunkSize)
+
+    const chunkSamples = summary.samples
+      .filter((sample) => sample.to >= start && sample.to < end)
+      .map((sample) => sample.ms)
+    const chunkMedian = median(chunkSamples)
+    const wpm =
+      chunkMedian !== null && chunkMedian > 0 ? 12_000 / chunkMedian : null
+
+    const chunkErrors = summary.errors.filter(
+      (error) => error.position >= start && error.position < end,
+    )
+    const errorKeys = [...new Set(chunkErrors.map((e) => e.expectedChar))]
+
+    chunks.push({
+      index: i,
+      start,
+      end,
+      progressPct: Math.round((end / totalLen) * 100),
+      wpm,
+      errors: chunkErrors.length,
+      errorKeys,
+    })
+  }
+
+  return {
+    chunks,
+    consistencyPct,
+    p50Ms,
+    p90Ms,
+    sampleCount: sampleValues.length,
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Observable Error Classification                                            */
+/* -------------------------------------------------------------------------- */
+
+export type ErrorCategory =
+  | 'layerSlip'
+  | 'adjacentKey'
+  | 'sameFingerSequence'
+  | 'oppositeHand'
+  | 'other'
+
+export interface ErrorBreakdown {
+  total: number
+  counts: Record<ErrorCategory, number>
+}
+
+const SWISS_GRID: readonly (readonly string[])[] = [
+  [
+    'Backquote',
+    'Digit1',
+    'Digit2',
+    'Digit3',
+    'Digit4',
+    'Digit5',
+    'Digit6',
+    'Digit7',
+    'Digit8',
+    'Digit9',
+    'Digit0',
+    'Minus',
+    'Equal',
+  ],
+  [
+    'KeyQ',
+    'KeyW',
+    'KeyE',
+    'KeyR',
+    'KeyT',
+    'KeyY',
+    'KeyU',
+    'KeyI',
+    'KeyO',
+    'KeyP',
+    'BracketLeft',
+    'BracketRight',
+  ],
+  [
+    'KeyA',
+    'KeyS',
+    'KeyD',
+    'KeyF',
+    'KeyG',
+    'KeyH',
+    'KeyJ',
+    'KeyK',
+    'KeyL',
+    'Semicolon',
+    'Quote',
+    'Backslash',
+  ],
+  [
+    'IntlBackslash',
+    'KeyZ',
+    'KeyX',
+    'KeyC',
+    'KeyV',
+    'KeyB',
+    'KeyN',
+    'KeyM',
+    'Comma',
+    'Period',
+    'Slash',
+  ],
+  ['Space'],
+]
+
+const CODE_COORDS = new Map<string, { row: number; col: number }>()
+SWISS_GRID.forEach((row, rowIndex) => {
+  row.forEach((code, colIndex) => {
+    CODE_COORDS.set(code, { row: rowIndex, col: colIndex })
+  })
+})
+CODE_COORDS.set('Tab', { row: 1, col: -1 })
+CODE_COORDS.set('Enter', { row: 2, col: 12 })
+
+export type BiomechanicalTag =
+  | 'alternating'
+  | 'inwardRoll'
+  | 'outwardRoll'
+  | 'sameFinger'
+  | 'lateralStretch'
+  | 'altgrSwitch'
+  | 'shiftSwitch'
+
+export interface BiomechanicalTransition {
+  multiplier: number
+  tag: BiomechanicalTag
+  label: string
+}
+
+const FINGER_RANK: Record<string, number> = {
+  pinky: 0,
+  ring: 1,
+  middle: 2,
+  index: 3,
+  thumb: 4,
+}
+
+/**
+ * Deterministic anatomical transition multiplier between two characters on
+ * the Swiss German layout. Separates unavoidable hand biomechanics (same-finger
+ * jumps, AltGr chords) from genuine motor hesitation.
+ */
+export function describeTransition(
+  fromChar: string,
+  toChar: string,
+): BiomechanicalTransition {
+  const a = charToKey(fromChar)
+  const b = charToKey(toChar)
+  if (a === null || b === null) {
+    return { multiplier: 1, tag: 'alternating', label: 'Standard transition' }
+  }
+
+  let layerBonus = 0
+  let layerTag: BiomechanicalTag | null = null
+  if (a.layer !== b.layer) {
+    if (a.layer === 'altgr' || b.layer === 'altgr' || a.dead || b.dead) {
+      layerBonus = 0.35
+      layerTag = 'altgrSwitch'
+    } else if (a.layer === 'shift' || b.layer === 'shift') {
+      layerBonus = 0.16
+      layerTag = 'shiftSwitch'
+    }
+  }
+
+  if (a.finger === 'thumb' || b.finger === 'thumb' || a.hand !== b.hand) {
+    if (layerTag === 'altgrSwitch') {
+      return {
+        multiplier: 1 + layerBonus,
+        tag: 'altgrSwitch',
+        label: 'AltGr layer chord',
+      }
+    }
+    if (layerTag === 'shiftSwitch') {
+      return {
+        multiplier: 1 + layerBonus,
+        tag: 'shiftSwitch',
+        label: 'Shift chord',
+      }
+    }
+    return { multiplier: 1, tag: 'alternating', label: 'Alternating hands' }
+  }
+
+  const posA = CODE_COORDS.get(a.code)
+  const posB = CODE_COORDS.get(b.code)
+  const dRow = posA !== undefined && posB !== undefined ? Math.abs(posA.row - posB.row) : 0
+  const dCol = posA !== undefined && posB !== undefined ? Math.abs(posA.col - posB.col) : 0
+
+  if (a.finger === b.finger) {
+    if (a.code === b.code && a.layer === b.layer) {
+      return { multiplier: 1.08 + layerBonus, tag: 'sameFinger', label: 'Double tap' }
+    }
+    return {
+      multiplier: 1.42 + 0.14 * dRow + layerBonus,
+      tag: 'sameFinger',
+      label: dRow > 0 ? 'Same-finger row jump' : 'Same-finger step',
+    }
+  }
+
+  if (dRow >= 2 || dCol >= 3) {
+    return {
+      multiplier: 1.28 + layerBonus,
+      tag: layerTag ?? 'lateralStretch',
+      label: layerTag === 'altgrSwitch' ? 'AltGr reach' : 'Lateral reach',
+    }
+  }
+
+  const rankA = FINGER_RANK[a.finger] ?? 2
+  const rankB = FINGER_RANK[b.finger] ?? 2
+  if (rankB > rankA) {
+    return {
+      multiplier: 1.04 + layerBonus,
+      tag: layerTag ?? 'inwardRoll',
+      label: layerTag === 'altgrSwitch' ? 'AltGr chord' : 'Inward roll',
+    }
+  }
+  return {
+    multiplier: 1.11 + layerBonus,
+    tag: layerTag ?? 'outwardRoll',
+    label: layerTag === 'altgrSwitch' ? 'AltGr chord' : 'Outward roll',
+  }
+}
+
+export function classifyError(
+  error: InsertWrongEvent,
+  targetUnits?: readonly string[],
+): ErrorCategory {
+  const expected = charToKey(error.expectedChar)
+  const actual = charToKey(error.actualChar)
+  const actualCode = error.actualCode || actual?.code || ''
+
+  if (expected !== null && expected.code === actualCode) {
+    return 'layerSlip'
+  }
+
+  if (targetUnits !== undefined && error.position > 0) {
+    const prevChar = targetUnits[error.position - 1]
+    const prevFinger = prevChar !== undefined ? fingerFor(prevChar) : null
+    const expectedFinger = fingerFor(error.expectedChar)
+    if (
+      prevFinger !== null &&
+      expectedFinger !== null &&
+      expectedFinger.finger !== 'thumb' &&
+      prevFinger.hand === expectedFinger.hand &&
+      prevFinger.finger === expectedFinger.finger
+    ) {
+      return 'sameFingerSequence'
+    }
+  }
+
+  if (expected !== null) {
+    const expPos = CODE_COORDS.get(expected.code)
+    const actPos = CODE_COORDS.get(actualCode)
+    if (expPos !== undefined && actPos !== undefined) {
+      const dr = Math.abs(expPos.row - actPos.row)
+      const dc = Math.abs(expPos.col - actPos.col)
+      if (dr <= 1 && dc <= 1) {
+        return 'adjacentKey'
+      }
+    }
+  }
+
+  const expectedFinger = fingerFor(error.expectedChar)
+  const actualFinger = fingerFor(error.actualChar)
+  if (
+    expectedFinger !== null &&
+    actualFinger !== null &&
+    expectedFinger.finger !== 'thumb' &&
+    actualFinger.finger !== 'thumb' &&
+    expectedFinger.hand !== actualFinger.hand
+  ) {
+    return 'oppositeHand'
+  }
+
+  return 'other'
+}
+
+export function classifySummaryErrors(
+  summaries: readonly Pick<SessionSummary, 'errors' | 'target'>[],
+): ErrorBreakdown {
+  const counts: Record<ErrorCategory, number> = {
+    layerSlip: 0,
+    adjacentKey: 0,
+    sameFingerSequence: 0,
+    oppositeHand: 0,
+    other: 0,
+  }
+  let total = 0
+  for (const summary of summaries) {
+    const units = Array.from(summary.target)
+    for (const error of summary.errors) {
+      counts[classifyError(error, units)] += 1
+      total += 1
+    }
+  }
+  return { total, counts }
+}
+
+export function classifyErrors(
+  errors: readonly InsertWrongEvent[],
+  target?: string,
+): ErrorBreakdown {
+  const counts: Record<ErrorCategory, number> = {
+    layerSlip: 0,
+    adjacentKey: 0,
+    sameFingerSequence: 0,
+    oppositeHand: 0,
+    other: 0,
+  }
+  const units = target !== undefined ? Array.from(target) : undefined
+  for (const error of errors) {
+    counts[classifyError(error, units)] += 1
+  }
+  return { total: errors.length, counts }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Compact Sparse Confusion Matrix                                            */
+/* -------------------------------------------------------------------------- */
+
+export interface ConfusionPair {
+  expected: string
+  actual: string
+  count: number
+  category: ErrorCategory
+}
+
+export interface SparseConfusionMatrix {
+  expectedKeys: string[]
+  actualKeys: string[]
+  counts: Record<string, Record<string, number>>
+  maxCell: number
+  totalErrors: number
+  topPairs: ConfusionPair[]
+}
+
+export function buildConfusionMatrix(
+  errors: readonly InsertWrongEvent[],
+  limit = 8,
+  target?: string,
+): SparseConfusionMatrix {
+  const targetUnits = target !== undefined ? Array.from(target) : undefined
+  const expectedTotals = new Map<string, number>()
+  const pairMap = new Map<
+    string,
+    { expected: string; actual: string; count: number; sample: InsertWrongEvent }
+  >()
+
+  for (const error of errors) {
+    expectedTotals.set(
+      error.expectedChar,
+      (expectedTotals.get(error.expectedChar) ?? 0) + 1,
+    )
+    const key = `${error.expectedChar}\u0000${error.actualChar}`
+    const existing = pairMap.get(key)
+    if (existing === undefined) {
+      pairMap.set(key, {
+        expected: error.expectedChar,
+        actual: error.actualChar,
+        count: 1,
+        sample: error,
+      })
+    } else {
+      existing.count += 1
+    }
+  }
+
+  const expectedKeys = [...expectedTotals.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, limit)
+    .map(([ch]) => ch)
+
+  const expectedSet = new Set(expectedKeys)
+  const actualTotals = new Map<string, number>()
+  for (const pair of pairMap.values()) {
+    if (!expectedSet.has(pair.expected)) continue
+    actualTotals.set(
+      pair.actual,
+      (actualTotals.get(pair.actual) ?? 0) + pair.count,
+    )
+  }
+
+  const actualKeys = [...actualTotals.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, limit)
+    .map(([ch]) => ch)
+
+  const actualSet = new Set(actualKeys)
+  const counts: Record<string, Record<string, number>> = {}
+  let maxCell = 0
+
+  for (const exp of expectedKeys) {
+    counts[exp] = {}
+  }
+
+  for (const pair of pairMap.values()) {
+    if (!expectedSet.has(pair.expected) || !actualSet.has(pair.actual)) continue
+    const row = counts[pair.expected]
+    if (row !== undefined) {
+      row[pair.actual] = pair.count
+      if (pair.count > maxCell) maxCell = pair.count
+    }
+  }
+
+  const topPairs: ConfusionPair[] = [...pairMap.values()]
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 10)
+    .map((pair) => ({
+      expected: pair.expected,
+      actual: pair.actual,
+      count: pair.count,
+      category: classifyError(pair.sample, targetUnits),
+    }))
+
+  return {
+    expectedKeys,
+    actualKeys,
+    counts,
+    maxCell,
+    totalErrors: errors.length,
+    topPairs,
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Auditable Coach Narrative                                                  */
+/* -------------------------------------------------------------------------- */
+
+export interface CoachNarrativeEntry {
+  kind: 'focus' | 'bigram' | 'review' | 'mastered' | 'guardrail' | 'baseline'
+  title: string
+  detail: string
+}
+
+export interface CoachNarrative {
+  headline: string
+  entries: CoachNarrativeEntry[]
+}
+
+export interface CoachNarrativeInput {
+  profileLabel: string
+  stats: ProfileStats
+  plan: SessionPlan
+  learningState: ProfileLearningState
+  guardrailActive: boolean
+  now: number
+}
+
+function formatKey(key: string): string {
+  if (key === ' ') return 'Space'
+  if (key === '\n') return 'Enter'
+  if (key === '\t') return 'Tab'
+  return key
+}
+
+export function buildCoachNarrative(
+  input: CoachNarrativeInput,
+): CoachNarrative {
+  const { profileLabel, stats, plan, learningState, guardrailActive, now } =
+    input
+  const entries: CoachNarrativeEntry[] = []
+  const targetMs = Math.round(targetTimeMs(plan.targetWpm))
+  const keyStatsByChar = new Map(stats.keys.map((k) => [k.key, k]))
+
+  if (guardrailActive) {
+    entries.push({
+      kind: 'guardrail',
+      title: 'Pace eased 10%',
+      detail: `Your last 3 completed ${profileLabel} sessions were under 96% accuracy. Target speed is set to ${plan.targetWpm} WPM (${targetMs} ms/key) until accuracy recovers.`,
+    })
+  }
+
+  if (plan.focus.length > 0) {
+    for (const focus of plan.focus) {
+      const stat = keyStatsByChar.get(focus.key)
+      const metricsNote =
+        stat !== undefined
+          ? `${(stat.errorRate * 100).toFixed(1)}% errors, ${
+              stat.medianTimeMs !== null
+                ? `${Math.round(stat.medianTimeMs)} ms median vs ${targetMs} ms target`
+                : `${stat.timingSamples}/${DEFAULTS.timingSamplesGate} timed presses`
+            } (${stat.attempts} attempts)`
+          : focus.reason
+      entries.push({
+        kind: 'focus',
+        title: `Focus on "${formatKey(focus.key)}"`,
+        detail: `${metricsNote}.`,
+      })
+    }
+  } else {
+    const highestAttempts = stats.keys.reduce(
+      (max, item) => Math.max(max, item.attempts),
+      0,
+    )
+    entries.push({
+      kind: 'baseline',
+      title: 'Building your baseline',
+      detail: `No key in ${profileLabel} has 20 attempts yet (highest: ${highestAttempts}/${DEFAULTS.keyAttemptsGate}). Practicing balanced text first.`,
+    })
+  }
+
+  if (plan.bigrams.length > 0) {
+    const shown = plan.bigrams
+      .slice(0, 5)
+      .map((b) => b.replace(/ /g, '␣'))
+      .join(', ')
+    entries.push({
+      kind: 'bigram',
+      title: 'Practicing tricky letter pairs',
+      detail: `Adding more words with ${shown} to smooth out slow or error-prone transitions.`,
+    })
+  }
+
+  if (plan.reviewKeys.length > 0) {
+    entries.push({
+      kind: 'review',
+      title: 'Due for review',
+      detail: `Re-checking mastered ${
+        plan.reviewKeys.length === 1 ? 'key' : 'keys'
+      } ${plan.reviewKeys.map(formatKey).join(', ')} to confirm ≤2% errors and ≤${targetMs} ms speed.`,
+    })
+  }
+
+  const masteredScheduled = learningState.keys
+    .filter((k) => k.status === 'mastered' && k.dueAt !== null)
+    .sort((a, b) => (a.dueAt ?? 0) - (b.dueAt ?? 0))
+    .slice(0, 4)
+
+  if (masteredScheduled.length > 0) {
+    const summary = masteredScheduled
+      .map((k) => {
+        const days = Math.max(0, Math.ceil(((k.dueAt ?? now) - now) / DAY_MS))
+        return `${formatKey(k.key)} (${days === 0 ? 'due now' : `in ${days}d`})`
+      })
+      .join(', ')
+    entries.push({
+      kind: 'mastered',
+      title: 'Graduated keys',
+      detail: `Scheduled for review: ${summary}.`,
+    })
+  }
+
+  const headline =
+    plan.focus.length > 0
+      ? `Focusing on ${plan.focus.map((f) => `"${formatKey(f.key)}"`).join(' and ')} based on ${stats.windowSessions} recent ${profileLabel} ${stats.windowSessions === 1 ? 'session' : 'sessions'}.`
+      : `Balanced ${profileLabel} practice while building 20 attempts per key.`
+
+  return { headline, entries }
+}

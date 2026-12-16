@@ -1,0 +1,1148 @@
+{
+    "probedAt":  "2026-12-07T22:11:34.4926744+01:00",
+    "layoutHandle":  "0x08070807",
+    "layout":  "Swiss German (KBDSG, 00000807)",
+    "method":  "ToUnicodeEx over scan codes (MAPVK_VSC_TO_VK_EX); read-only, no input sent",
+    "mappings":  [
+                     {
+                         "scanHex":  "0x02",
+                         "code":  "Digit1",
+                         "vk":  "0x31",
+                         "layer":  "base",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "1",
+                         "committed":  "1"
+                     },
+                     {
+                         "scanHex":  "0x02",
+                         "code":  "Digit1",
+                         "vk":  "0x31",
+                         "layer":  "shift",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "+",
+                         "committed":  "+"
+                     },
+                     {
+                         "scanHex":  "0x02",
+                         "code":  "Digit1",
+                         "vk":  "0x31",
+                         "layer":  "altgr",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "¦",
+                         "committed":  "¦"
+                     },
+                     {
+                         "scanHex":  "0x03",
+                         "code":  "Digit2",
+                         "vk":  "0x32",
+                         "layer":  "base",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "2",
+                         "committed":  "2"
+                     },
+                     {
+                         "scanHex":  "0x03",
+                         "code":  "Digit2",
+                         "vk":  "0x32",
+                         "layer":  "shift",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "\"",
+                         "committed":  "\""
+                     },
+                     {
+                         "scanHex":  "0x03",
+                         "code":  "Digit2",
+                         "vk":  "0x32",
+                         "layer":  "altgr",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "@",
+                         "committed":  "@"
+                     },
+                     {
+                         "scanHex":  "0x04",
+                         "code":  "Digit3",
+                         "vk":  "0x33",
+                         "layer":  "base",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "3",
+                         "committed":  "3"
+                     },
+                     {
+                         "scanHex":  "0x04",
+                         "code":  "Digit3",
+                         "vk":  "0x33",
+                         "layer":  "shift",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "*",
+                         "committed":  "*"
+                     },
+                     {
+                         "scanHex":  "0x04",
+                         "code":  "Digit3",
+                         "vk":  "0x33",
+                         "layer":  "altgr",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "#",
+                         "committed":  "#"
+                     },
+                     {
+                         "scanHex":  "0x05",
+                         "code":  "Digit4",
+                         "vk":  "0x34",
+                         "layer":  "base",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "4",
+                         "committed":  "4"
+                     },
+                     {
+                         "scanHex":  "0x05",
+                         "code":  "Digit4",
+                         "vk":  "0x34",
+                         "layer":  "shift",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "ç",
+                         "committed":  "ç"
+                     },
+                     {
+                         "scanHex":  "0x05",
+                         "code":  "Digit4",
+                         "vk":  "0x34",
+                         "layer":  "altgr",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "°",
+                         "committed":  "°"
+                     },
+                     {
+                         "scanHex":  "0x06",
+                         "code":  "Digit5",
+                         "vk":  "0x35",
+                         "layer":  "base",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "5",
+                         "committed":  "5"
+                     },
+                     {
+                         "scanHex":  "0x06",
+                         "code":  "Digit5",
+                         "vk":  "0x35",
+                         "layer":  "shift",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "%",
+                         "committed":  "%"
+                     },
+                     {
+                         "scanHex":  "0x06",
+                         "code":  "Digit5",
+                         "vk":  "0x35",
+                         "layer":  "altgr",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "§",
+                         "committed":  "§"
+                     },
+                     {
+                         "scanHex":  "0x07",
+                         "code":  "Digit6",
+                         "vk":  "0x36",
+                         "layer":  "base",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "6",
+                         "committed":  "6"
+                     },
+                     {
+                         "scanHex":  "0x07",
+                         "code":  "Digit6",
+                         "vk":  "0x36",
+                         "layer":  "shift",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "\u0026",
+                         "committed":  "\u0026"
+                     },
+                     {
+                         "scanHex":  "0x07",
+                         "code":  "Digit6",
+                         "vk":  "0x36",
+                         "layer":  "altgr",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "¬",
+                         "committed":  "¬"
+                     },
+                     {
+                         "scanHex":  "0x08",
+                         "code":  "Digit7",
+                         "vk":  "0x37",
+                         "layer":  "base",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "7",
+                         "committed":  "7"
+                     },
+                     {
+                         "scanHex":  "0x08",
+                         "code":  "Digit7",
+                         "vk":  "0x37",
+                         "layer":  "shift",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "/",
+                         "committed":  "/"
+                     },
+                     {
+                         "scanHex":  "0x08",
+                         "code":  "Digit7",
+                         "vk":  "0x37",
+                         "layer":  "altgr",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "|",
+                         "committed":  "|"
+                     },
+                     {
+                         "scanHex":  "0x09",
+                         "code":  "Digit8",
+                         "vk":  "0x38",
+                         "layer":  "base",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "8",
+                         "committed":  "8"
+                     },
+                     {
+                         "scanHex":  "0x09",
+                         "code":  "Digit8",
+                         "vk":  "0x38",
+                         "layer":  "shift",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "(",
+                         "committed":  "("
+                     },
+                     {
+                         "scanHex":  "0x09",
+                         "code":  "Digit8",
+                         "vk":  "0x38",
+                         "layer":  "altgr",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "¢",
+                         "committed":  "¢"
+                     },
+                     {
+                         "scanHex":  "0x0A",
+                         "code":  "Digit9",
+                         "vk":  "0x39",
+                         "layer":  "base",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "9",
+                         "committed":  "9"
+                     },
+                     {
+                         "scanHex":  "0x0A",
+                         "code":  "Digit9",
+                         "vk":  "0x39",
+                         "layer":  "shift",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  ")",
+                         "committed":  ")"
+                     },
+                     {
+                         "scanHex":  "0x0B",
+                         "code":  "Digit0",
+                         "vk":  "0x30",
+                         "layer":  "base",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "0",
+                         "committed":  "0"
+                     },
+                     {
+                         "scanHex":  "0x0B",
+                         "code":  "Digit0",
+                         "vk":  "0x30",
+                         "layer":  "shift",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "=",
+                         "committed":  "="
+                     },
+                     {
+                         "scanHex":  "0x0C",
+                         "code":  "Minus",
+                         "vk":  "0xDB",
+                         "layer":  "base",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "\u0027",
+                         "committed":  "\u0027"
+                     },
+                     {
+                         "scanHex":  "0x0C",
+                         "code":  "Minus",
+                         "vk":  "0xDB",
+                         "layer":  "shift",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "?",
+                         "committed":  "?"
+                     },
+                     {
+                         "scanHex":  "0x0C",
+                         "code":  "Minus",
+                         "vk":  "0xDB",
+                         "layer":  "altgr",
+                         "result":  -1,
+                         "dead":  true,
+                         "pending":  "´",
+                         "committed":  "´"
+                     },
+                     {
+                         "scanHex":  "0x0D",
+                         "code":  "Equal",
+                         "vk":  "0xDD",
+                         "layer":  "base",
+                         "result":  -1,
+                         "dead":  true,
+                         "pending":  "^",
+                         "committed":  "^"
+                     },
+                     {
+                         "scanHex":  "0x0D",
+                         "code":  "Equal",
+                         "vk":  "0xDD",
+                         "layer":  "shift",
+                         "result":  -1,
+                         "dead":  true,
+                         "pending":  "`",
+                         "committed":  "`"
+                     },
+                     {
+                         "scanHex":  "0x0D",
+                         "code":  "Equal",
+                         "vk":  "0xDD",
+                         "layer":  "altgr",
+                         "result":  -1,
+                         "dead":  true,
+                         "pending":  "~",
+                         "committed":  "~"
+                     },
+                     {
+                         "scanHex":  "0x10",
+                         "code":  "KeyQ",
+                         "vk":  "0x51",
+                         "layer":  "base",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "q",
+                         "committed":  "q"
+                     },
+                     {
+                         "scanHex":  "0x10",
+                         "code":  "KeyQ",
+                         "vk":  "0x51",
+                         "layer":  "shift",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "Q",
+                         "committed":  "Q"
+                     },
+                     {
+                         "scanHex":  "0x11",
+                         "code":  "KeyW",
+                         "vk":  "0x57",
+                         "layer":  "base",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "w",
+                         "committed":  "w"
+                     },
+                     {
+                         "scanHex":  "0x11",
+                         "code":  "KeyW",
+                         "vk":  "0x57",
+                         "layer":  "shift",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "W",
+                         "committed":  "W"
+                     },
+                     {
+                         "scanHex":  "0x12",
+                         "code":  "KeyE",
+                         "vk":  "0x45",
+                         "layer":  "base",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "e",
+                         "committed":  "e"
+                     },
+                     {
+                         "scanHex":  "0x12",
+                         "code":  "KeyE",
+                         "vk":  "0x45",
+                         "layer":  "shift",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "E",
+                         "committed":  "E"
+                     },
+                     {
+                         "scanHex":  "0x12",
+                         "code":  "KeyE",
+                         "vk":  "0x45",
+                         "layer":  "altgr",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "¬ ",
+                         "committed":  "¬ "
+                     },
+                     {
+                         "scanHex":  "0x13",
+                         "code":  "KeyR",
+                         "vk":  "0x52",
+                         "layer":  "base",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "r",
+                         "committed":  "r"
+                     },
+                     {
+                         "scanHex":  "0x13",
+                         "code":  "KeyR",
+                         "vk":  "0x52",
+                         "layer":  "shift",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "R",
+                         "committed":  "R"
+                     },
+                     {
+                         "scanHex":  "0x14",
+                         "code":  "KeyT",
+                         "vk":  "0x54",
+                         "layer":  "base",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "t",
+                         "committed":  "t"
+                     },
+                     {
+                         "scanHex":  "0x14",
+                         "code":  "KeyT",
+                         "vk":  "0x54",
+                         "layer":  "shift",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "T",
+                         "committed":  "T"
+                     },
+                     {
+                         "scanHex":  "0x15",
+                         "code":  "KeyY",
+                         "vk":  "0x5A",
+                         "layer":  "base",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "z",
+                         "committed":  "z"
+                     },
+                     {
+                         "scanHex":  "0x15",
+                         "code":  "KeyY",
+                         "vk":  "0x5A",
+                         "layer":  "shift",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "Z",
+                         "committed":  "Z"
+                     },
+                     {
+                         "scanHex":  "0x16",
+                         "code":  "KeyU",
+                         "vk":  "0x55",
+                         "layer":  "base",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "u",
+                         "committed":  "u"
+                     },
+                     {
+                         "scanHex":  "0x16",
+                         "code":  "KeyU",
+                         "vk":  "0x55",
+                         "layer":  "shift",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "U",
+                         "committed":  "U"
+                     },
+                     {
+                         "scanHex":  "0x17",
+                         "code":  "KeyI",
+                         "vk":  "0x49",
+                         "layer":  "base",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "i",
+                         "committed":  "i"
+                     },
+                     {
+                         "scanHex":  "0x17",
+                         "code":  "KeyI",
+                         "vk":  "0x49",
+                         "layer":  "shift",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "I",
+                         "committed":  "I"
+                     },
+                     {
+                         "scanHex":  "0x18",
+                         "code":  "KeyO",
+                         "vk":  "0x4F",
+                         "layer":  "base",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "o",
+                         "committed":  "o"
+                     },
+                     {
+                         "scanHex":  "0x18",
+                         "code":  "KeyO",
+                         "vk":  "0x4F",
+                         "layer":  "shift",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "O",
+                         "committed":  "O"
+                     },
+                     {
+                         "scanHex":  "0x19",
+                         "code":  "KeyP",
+                         "vk":  "0x50",
+                         "layer":  "base",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "p",
+                         "committed":  "p"
+                     },
+                     {
+                         "scanHex":  "0x19",
+                         "code":  "KeyP",
+                         "vk":  "0x50",
+                         "layer":  "shift",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "P",
+                         "committed":  "P"
+                     },
+                     {
+                         "scanHex":  "0x1A",
+                         "code":  "BracketLeft",
+                         "vk":  "0xBA",
+                         "layer":  "base",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "ü",
+                         "committed":  "ü"
+                     },
+                     {
+                         "scanHex":  "0x1A",
+                         "code":  "BracketLeft",
+                         "vk":  "0xBA",
+                         "layer":  "shift",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "è",
+                         "committed":  "è"
+                     },
+                     {
+                         "scanHex":  "0x1A",
+                         "code":  "BracketLeft",
+                         "vk":  "0xBA",
+                         "layer":  "altgr",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "[",
+                         "committed":  "["
+                     },
+                     {
+                         "scanHex":  "0x1B",
+                         "code":  "BracketRight",
+                         "vk":  "0xC0",
+                         "layer":  "base",
+                         "result":  -1,
+                         "dead":  true,
+                         "pending":  "¨",
+                         "committed":  "¨"
+                     },
+                     {
+                         "scanHex":  "0x1B",
+                         "code":  "BracketRight",
+                         "vk":  "0xC0",
+                         "layer":  "shift",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "!",
+                         "committed":  "!"
+                     },
+                     {
+                         "scanHex":  "0x1B",
+                         "code":  "BracketRight",
+                         "vk":  "0xC0",
+                         "layer":  "altgr",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "]",
+                         "committed":  "]"
+                     },
+                     {
+                         "scanHex":  "0x1E",
+                         "code":  "KeyA",
+                         "vk":  "0x41",
+                         "layer":  "base",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "a",
+                         "committed":  "a"
+                     },
+                     {
+                         "scanHex":  "0x1E",
+                         "code":  "KeyA",
+                         "vk":  "0x41",
+                         "layer":  "shift",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "A",
+                         "committed":  "A"
+                     },
+                     {
+                         "scanHex":  "0x1F",
+                         "code":  "KeyS",
+                         "vk":  "0x53",
+                         "layer":  "base",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "s",
+                         "committed":  "s"
+                     },
+                     {
+                         "scanHex":  "0x1F",
+                         "code":  "KeyS",
+                         "vk":  "0x53",
+                         "layer":  "shift",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "S",
+                         "committed":  "S"
+                     },
+                     {
+                         "scanHex":  "0x20",
+                         "code":  "KeyD",
+                         "vk":  "0x44",
+                         "layer":  "base",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "d",
+                         "committed":  "d"
+                     },
+                     {
+                         "scanHex":  "0x20",
+                         "code":  "KeyD",
+                         "vk":  "0x44",
+                         "layer":  "shift",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "D",
+                         "committed":  "D"
+                     },
+                     {
+                         "scanHex":  "0x21",
+                         "code":  "KeyF",
+                         "vk":  "0x46",
+                         "layer":  "base",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "f",
+                         "committed":  "f"
+                     },
+                     {
+                         "scanHex":  "0x21",
+                         "code":  "KeyF",
+                         "vk":  "0x46",
+                         "layer":  "shift",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "F",
+                         "committed":  "F"
+                     },
+                     {
+                         "scanHex":  "0x22",
+                         "code":  "KeyG",
+                         "vk":  "0x47",
+                         "layer":  "base",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "g",
+                         "committed":  "g"
+                     },
+                     {
+                         "scanHex":  "0x22",
+                         "code":  "KeyG",
+                         "vk":  "0x47",
+                         "layer":  "shift",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "G",
+                         "committed":  "G"
+                     },
+                     {
+                         "scanHex":  "0x23",
+                         "code":  "KeyH",
+                         "vk":  "0x48",
+                         "layer":  "base",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "h",
+                         "committed":  "h"
+                     },
+                     {
+                         "scanHex":  "0x23",
+                         "code":  "KeyH",
+                         "vk":  "0x48",
+                         "layer":  "shift",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "H",
+                         "committed":  "H"
+                     },
+                     {
+                         "scanHex":  "0x24",
+                         "code":  "KeyJ",
+                         "vk":  "0x4A",
+                         "layer":  "base",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "j",
+                         "committed":  "j"
+                     },
+                     {
+                         "scanHex":  "0x24",
+                         "code":  "KeyJ",
+                         "vk":  "0x4A",
+                         "layer":  "shift",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "J",
+                         "committed":  "J"
+                     },
+                     {
+                         "scanHex":  "0x25",
+                         "code":  "KeyK",
+                         "vk":  "0x4B",
+                         "layer":  "base",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "k",
+                         "committed":  "k"
+                     },
+                     {
+                         "scanHex":  "0x25",
+                         "code":  "KeyK",
+                         "vk":  "0x4B",
+                         "layer":  "shift",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "K",
+                         "committed":  "K"
+                     },
+                     {
+                         "scanHex":  "0x26",
+                         "code":  "KeyL",
+                         "vk":  "0x4C",
+                         "layer":  "base",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "l",
+                         "committed":  "l"
+                     },
+                     {
+                         "scanHex":  "0x26",
+                         "code":  "KeyL",
+                         "vk":  "0x4C",
+                         "layer":  "shift",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "L",
+                         "committed":  "L"
+                     },
+                     {
+                         "scanHex":  "0x27",
+                         "code":  "Semicolon",
+                         "vk":  "0xDE",
+                         "layer":  "base",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "ö",
+                         "committed":  "ö"
+                     },
+                     {
+                         "scanHex":  "0x27",
+                         "code":  "Semicolon",
+                         "vk":  "0xDE",
+                         "layer":  "shift",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "é",
+                         "committed":  "é"
+                     },
+                     {
+                         "scanHex":  "0x28",
+                         "code":  "Quote",
+                         "vk":  "0xDC",
+                         "layer":  "base",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "ä",
+                         "committed":  "ä"
+                     },
+                     {
+                         "scanHex":  "0x28",
+                         "code":  "Quote",
+                         "vk":  "0xDC",
+                         "layer":  "shift",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "à",
+                         "committed":  "à"
+                     },
+                     {
+                         "scanHex":  "0x28",
+                         "code":  "Quote",
+                         "vk":  "0xDC",
+                         "layer":  "altgr",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "{",
+                         "committed":  "{"
+                     },
+                     {
+                         "scanHex":  "0x29",
+                         "code":  "Backquote",
+                         "vk":  "0xBF",
+                         "layer":  "base",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "§",
+                         "committed":  "§"
+                     },
+                     {
+                         "scanHex":  "0x29",
+                         "code":  "Backquote",
+                         "vk":  "0xBF",
+                         "layer":  "shift",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "°",
+                         "committed":  "°"
+                     },
+                     {
+                         "scanHex":  "0x2B",
+                         "code":  "Backslash",
+                         "vk":  "0xDF",
+                         "layer":  "base",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "$",
+                         "committed":  "$"
+                     },
+                     {
+                         "scanHex":  "0x2B",
+                         "code":  "Backslash",
+                         "vk":  "0xDF",
+                         "layer":  "shift",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "£",
+                         "committed":  "£"
+                     },
+                     {
+                         "scanHex":  "0x2B",
+                         "code":  "Backslash",
+                         "vk":  "0xDF",
+                         "layer":  "altgr",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "}",
+                         "committed":  "}"
+                     },
+                     {
+                         "scanHex":  "0x2C",
+                         "code":  "KeyZ",
+                         "vk":  "0x59",
+                         "layer":  "base",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "y",
+                         "committed":  "y"
+                     },
+                     {
+                         "scanHex":  "0x2C",
+                         "code":  "KeyZ",
+                         "vk":  "0x59",
+                         "layer":  "shift",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "Y",
+                         "committed":  "Y"
+                     },
+                     {
+                         "scanHex":  "0x2D",
+                         "code":  "KeyX",
+                         "vk":  "0x58",
+                         "layer":  "base",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "x",
+                         "committed":  "x"
+                     },
+                     {
+                         "scanHex":  "0x2D",
+                         "code":  "KeyX",
+                         "vk":  "0x58",
+                         "layer":  "shift",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "X",
+                         "committed":  "X"
+                     },
+                     {
+                         "scanHex":  "0x2E",
+                         "code":  "KeyC",
+                         "vk":  "0x43",
+                         "layer":  "base",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "c",
+                         "committed":  "c"
+                     },
+                     {
+                         "scanHex":  "0x2E",
+                         "code":  "KeyC",
+                         "vk":  "0x43",
+                         "layer":  "shift",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "C",
+                         "committed":  "C"
+                     },
+                     {
+                         "scanHex":  "0x2F",
+                         "code":  "KeyV",
+                         "vk":  "0x56",
+                         "layer":  "base",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "v",
+                         "committed":  "v"
+                     },
+                     {
+                         "scanHex":  "0x2F",
+                         "code":  "KeyV",
+                         "vk":  "0x56",
+                         "layer":  "shift",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "V",
+                         "committed":  "V"
+                     },
+                     {
+                         "scanHex":  "0x30",
+                         "code":  "KeyB",
+                         "vk":  "0x42",
+                         "layer":  "base",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "b",
+                         "committed":  "b"
+                     },
+                     {
+                         "scanHex":  "0x30",
+                         "code":  "KeyB",
+                         "vk":  "0x42",
+                         "layer":  "shift",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "B",
+                         "committed":  "B"
+                     },
+                     {
+                         "scanHex":  "0x31",
+                         "code":  "KeyN",
+                         "vk":  "0x4E",
+                         "layer":  "base",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "n",
+                         "committed":  "n"
+                     },
+                     {
+                         "scanHex":  "0x31",
+                         "code":  "KeyN",
+                         "vk":  "0x4E",
+                         "layer":  "shift",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "N",
+                         "committed":  "N"
+                     },
+                     {
+                         "scanHex":  "0x32",
+                         "code":  "KeyM",
+                         "vk":  "0x4D",
+                         "layer":  "base",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "m",
+                         "committed":  "m"
+                     },
+                     {
+                         "scanHex":  "0x32",
+                         "code":  "KeyM",
+                         "vk":  "0x4D",
+                         "layer":  "shift",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "M",
+                         "committed":  "M"
+                     },
+                     {
+                         "scanHex":  "0x33",
+                         "code":  "Comma",
+                         "vk":  "0xBC",
+                         "layer":  "base",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  ",",
+                         "committed":  ","
+                     },
+                     {
+                         "scanHex":  "0x33",
+                         "code":  "Comma",
+                         "vk":  "0xBC",
+                         "layer":  "shift",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  ";",
+                         "committed":  ";"
+                     },
+                     {
+                         "scanHex":  "0x34",
+                         "code":  "Period",
+                         "vk":  "0xBE",
+                         "layer":  "base",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  ".",
+                         "committed":  "."
+                     },
+                     {
+                         "scanHex":  "0x34",
+                         "code":  "Period",
+                         "vk":  "0xBE",
+                         "layer":  "shift",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  ":",
+                         "committed":  ":"
+                     },
+                     {
+                         "scanHex":  "0x35",
+                         "code":  "Slash",
+                         "vk":  "0xBD",
+                         "layer":  "base",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "-",
+                         "committed":  "-"
+                     },
+                     {
+                         "scanHex":  "0x35",
+                         "code":  "Slash",
+                         "vk":  "0xBD",
+                         "layer":  "shift",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "_",
+                         "committed":  "_"
+                     },
+                     {
+                         "scanHex":  "0x39",
+                         "code":  "Space",
+                         "vk":  "0x20",
+                         "layer":  "base",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  " ",
+                         "committed":  " "
+                     },
+                     {
+                         "scanHex":  "0x39",
+                         "code":  "Space",
+                         "vk":  "0x20",
+                         "layer":  "shift",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  " ",
+                         "committed":  " "
+                     },
+                     {
+                         "scanHex":  "0x56",
+                         "code":  "IntlBackslash",
+                         "vk":  "0xE2",
+                         "layer":  "base",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "\u003c",
+                         "committed":  "\u003c"
+                     },
+                     {
+                         "scanHex":  "0x56",
+                         "code":  "IntlBackslash",
+                         "vk":  "0xE2",
+                         "layer":  "shift",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "\u003e",
+                         "committed":  "\u003e"
+                     },
+                     {
+                         "scanHex":  "0x56",
+                         "code":  "IntlBackslash",
+                         "vk":  "0xE2",
+                         "layer":  "altgr",
+                         "result":  1,
+                         "dead":  false,
+                         "pending":  "\\",
+                         "committed":  "\\"
+                     }
+                 ]
+}

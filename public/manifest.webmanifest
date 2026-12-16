@@ -1,0 +1,16 @@
+{
+  "name": "10finger",
+  "short_name": "10finger",
+  "description": "A focused, local-first typing trainer for Swiss German, English, and code.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#101214",
+  "theme_color": "#101214",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
