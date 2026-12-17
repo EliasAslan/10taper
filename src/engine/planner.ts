@@ -25,6 +25,7 @@ export interface SessionPlanBlock {
   focusKeys: string[]
   reviewKeys: string[]
   bigrams: string[]
+  targetWords?: string[]
   allowedLayers: AllowedLayer[]
 }
 
@@ -294,6 +295,7 @@ export interface TargetedDrillInput {
   kind: SessionKind
   focusKeys: readonly string[]
   bigrams?: readonly string[]
+  targetWords?: readonly string[]
   targetWpm?: number
   minutes?: number
   now: number
@@ -301,7 +303,7 @@ export interface TargetedDrillInput {
 }
 
 /**
- * Builds an interleaved contextual micro-drill plan (~90 seconds default):
+ * Builds an interleaved contextual micro-drill plan (~2 minutes default):
  * short anchor warm-up → focused interleaved target block → calm flow close.
  */
 export function planTargetedDrill(input: TargetedDrillInput): SessionPlan {
@@ -314,6 +316,9 @@ export function planTargetedDrill(input: TargetedDrillInput): SessionPlan {
   const validBigrams = [...new Set(input.bigrams ?? [])].filter((b) =>
     isTypeable(b, allowedLayers),
   )
+  const validTargetWords = [...new Set(input.targetWords ?? [])]
+    .filter((w) => w.length >= 2 && isTypeable(w, allowedLayers))
+    .slice(0, 8)
 
   const focus: FocusKey[] = validKeys.slice(0, 4).map((key) => ({
     key,
@@ -336,6 +341,7 @@ export function planTargetedDrill(input: TargetedDrillInput): SessionPlan {
       focusKeys: validKeys,
       reviewKeys: [],
       bigrams: validBigrams,
+      ...(validTargetWords.length > 0 ? { targetWords: validTargetWords } : {}),
       allowedLayers,
     },
     {

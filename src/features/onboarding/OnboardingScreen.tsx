@@ -3,6 +3,7 @@ import {
   applyInput,
   baselineSampleForProfile,
   buildBaselineRecord,
+  computeSessionMetrics,
   createSession,
   deadKeyLegendForCode,
   describeKeystroke,
@@ -25,12 +26,14 @@ import {
   playKeyClick,
   playReturnBell,
   playSpaceClick,
+  playTabClick,
 } from '../practice/sound'
 
 export type OnboardingStep = 'demo' | 'symbols' | 'baseline'
 
 export interface OnboardingScreenProps {
   initialStep?: OnboardingStep
+  initialProfileId?: string
   baselines?: Readonly<Record<string, BaselineRecord>>
   soundEnabled?: boolean
   onSaveBaseline?: (record: BaselineRecord) => Promise<void>
@@ -92,6 +95,7 @@ function summarizeBaselineState(
 
 export function OnboardingScreen({
   initialStep = 'demo',
+  initialProfileId,
   baselines = {},
   soundEnabled = false,
   onSaveBaseline,
@@ -111,16 +115,31 @@ export function OnboardingScreen({
     createSession({ target: DEMO_TARGET }),
   )
 
-  // Step 3: 3-sample baseline assessment
-  const [baselineSlot, setBaselineSlot] = useState<BaselineSlot>('natural-de')
-  const [codeBaselineId, setCodeBaselineId] = useState<string>('code-ts')
+  // Step 3: 3-sample baseline assessment (defaults to the user's active profile)
+  const initialSlot: BaselineSlot =
+    initialProfileId === 'natural-en'
+      ? 'natural-en'
+      : initialProfileId !== undefined && initialProfileId.startsWith('code-')
+        ? 'code'
+        : 'natural-de'
+  const initialCodeId =
+    initialProfileId !== undefined &&
+    CODE_BASELINE_PROFILES.some((p) => p.id === initialProfileId)
+      ? initialProfileId
+      : 'code-ts'
+  const initialTargetProfileId =
+    initialSlot === 'code' ? initialCodeId : initialSlot
+
+  const [baselineSlot, setBaselineSlot] = useState<BaselineSlot>(initialSlot)
+  const [codeBaselineId, setCodeBaselineId] = useState<string>(initialCodeId)
   const activeBaselineProfileId =
     baselineSlot === 'code' ? codeBaselineId : baselineSlot
   const activeBaselineSample = baselineSampleForProfile(activeBaselineProfileId)
 
   const [baselineState, setBaselineState] = useState<SessionState>(() =>
     createSession({
-      target: baselineSampleForProfile('natural-de')?.target ?? DEMO_TARGET,
+      target:
+        baselineSampleForProfile(initialTargetProfileId)?.target ?? DEMO_TARGET,
     }),
   )
   const [baselineSaveNote, setBaselineSaveNote] = useState<string | null>(null)
@@ -132,7 +151,8 @@ export function OnboardingScreen({
   const soundEnabledRef = useRef(soundEnabled)
   const baselineMetaRef = useRef<{ profileId: string; sampleId: string }>({
     profileId: activeBaselineProfileId,
-    sampleId: activeBaselineSample?.id ?? 'baseline-natural-de-v1',
+    sampleId:
+      activeBaselineSample?.id ?? `baseline-${initialTargetProfileId}-v1`,
   })
   const onSaveBaselineRef = useRef(onSaveBaseline)
   const onBackToPracticeRef = useRef(onBackToPractice)
@@ -194,6 +214,48 @@ export function OnboardingScreen({
     const adapter = createAdapter({
       ariaLabel: 'Keyboard check and baseline assessment input',
       onEscape: () => onBackToPracticeRef.current(),
+      onTab: (t: number) => {
+        if (stepRef.current !== 'baseline') return false
+        if (!baselineMetaRef.current.profileId.startsWith('code-')) return false
+        let handled = false
+        setBaselineState((prev) => {
+          if (prev.phase !== 'ready') return prev
+          const target = prev.target
+          const pos = prev.position
+          if (target[pos] !== ' ') return prev
+          let lineStart = pos
+          while (lineStart > 0 && target[lineStart - 1] !== '\n') {
+            lineStart -= 1
+          }
+          for (let i = lineStart; i < pos; i += 1) {
+            if (target[i] !== ' ') return prev
+          }
+          let spaces = 0
+          while (pos + spaces < target.length && target[pos + spaces] === ' ') {
+            spaces += 1
+          }
+          if (spaces === 0) return prev
+          handled = true
+          let next = prev
+          for (let i = 0; i < spaces; i += 1) {
+            next = applyInput(next, {
+              kind: 'insert',
+              t,
+              code: 'Tab',
+              key: ' ',
+              char: ' ',
+              layer: 'base',
+              repeat: false,
+              composition: false,
+              fromDeadKey: false,
+              synthetic: true,
+            })
+          }
+          return next
+        })
+        if (handled && soundEnabledRef.current) playTabClick()
+        return handled
+      },
       onEvent: (event: InputEvent) => {
         if (event.kind === 'focus') {
           setActive(true)
@@ -275,6 +337,9 @@ export function OnboardingScreen({
 
     adapter.start()
     adapterRef.current = adapter
+    if (stepRef.current === 'baseline') {
+      adapter.element.focus()
+    }
     return () => {
       adapter.stop()
       adapterRef.current = null
@@ -286,6 +351,26 @@ export function OnboardingScreen({
   const mergedBaselines = { ...baselines, ...localBaselines }
   const activeRecordedBaseline = mergedBaselines[activeBaselineProfileId] ?? null
   const baselineComplete = baselineState.phase === 'finished'
+  const baselineMetrics = computeSessionMetrics(baselineState)
+  const baselineProgress =
+    baselineState.target.length > 0
+      ? Math.min(1, baselineState.position / baselineState.target.length)
+      : 0
+  const baselineAttempted = baselineState.firstAttempts.filter(
+    (a) => a !== 'unset',
+  ).length
+  const baselineLiveAcc =
+    baselineAttempted > 0
+      ? (baselineMetrics.firstAttemptCorrect / baselineAttempted) * 100
+      : null
+  const baselineWrongChar =
+    baselineState.phase === 'error'
+      ? baselineState.buffer[baselineState.position - 1]
+      : undefined
+  const baselineExpectedChar =
+    baselineState.phase === 'error'
+      ? baselineState.target[baselineState.position - 1]
+      : undefined
   const recordedBaselineCount = [
     mergedBaselines['natural-de'],
     mergedBaselines['natural-en'],
@@ -614,6 +699,44 @@ export function OnboardingScreen({
             </div>
           </div>
 
+          <div className="baseline-live-bar" aria-label="Baseline progress">
+            <div className="baseline-live-metrics">
+              <span>
+                <strong>
+                  {baselineState.startedAt === null
+                    ? '—'
+                    : `${baselineMetrics.netWPM.toFixed(1)} WPM`}
+                </strong>{' '}
+                pace
+              </span>
+              <span>
+                <strong>
+                  {baselineLiveAcc === null
+                    ? '—'
+                    : `${baselineLiveAcc.toFixed(1)}%`}
+                </strong>{' '}
+                accuracy
+              </span>
+              <span>
+                <strong>{baselineMetrics.errors}</strong>{' '}
+                {baselineMetrics.errors === 1 ? 'error' : 'errors'}
+              </span>
+              <span className="baseline-char-count">
+                {baselineState.position} / {baselineState.target.length}
+              </span>
+            </div>
+            <div
+              className={`progress-track${baselineState.phase === 'error' ? ' has-error' : ''}`}
+              role="progressbar"
+              aria-label="Baseline sample progress"
+              aria-valuemin={0}
+              aria-valuemax={baselineState.target.length}
+              aria-valuenow={baselineState.position}
+            >
+              <span style={{ transform: `scaleX(${baselineProgress})` }} />
+            </div>
+          </div>
+
           <button
             type="button"
             className={`baseline-typing-surface${active ? ' is-listening' : ''}${activeBaselineSample.kind === 'code' ? ' is-code' : ''}`}
@@ -650,21 +773,49 @@ export function OnboardingScreen({
           </button>
 
           <div className="baseline-status-row" role="status" aria-live="polite">
-            <span>
-              {baselineComplete
-                ? baselineSaveNote ?? 'Baseline sample complete.'
-                : baselineState.phase === 'error'
-                  ? 'Incorrect character — press Backspace to correct.'
-                  : active
-                    ? `Typing ${activeBaselineSample.label} baseline (${baselineState.position}/${baselineState.target.length} chars)…`
-                    : 'Select the passage above to focus keyboard input.'}
+            <span className="error-live-detail">
+              {baselineComplete ? (
+                baselineSaveNote ?? 'Baseline sample complete'
+              ) : baselineState.phase === 'error' &&
+                baselineWrongChar !== undefined &&
+                baselineExpectedChar !== undefined ? (
+                <>
+                  Typed{' '}
+                  <kbd className="keycap keycap-inline">
+                    {baselineWrongChar === ' '
+                      ? 'Space'
+                      : baselineWrongChar === '\n'
+                        ? '↵'
+                        : baselineWrongChar}
+                  </kbd>{' '}
+                  · Expected{' '}
+                  <kbd className="keycap keycap-inline">
+                    {baselineExpectedChar === ' '
+                      ? 'Space'
+                      : baselineExpectedChar === '\n'
+                        ? '↵'
+                        : baselineExpectedChar}
+                  </kbd>{' '}
+                  · <kbd className="keycap keycap-inline">⌫</kbd> Backspace
+                </>
+              ) : active ? (
+                activeBaselineSample.kind === 'code' ? (
+                  <>
+                    Listening — type the code block (
+                    <kbd className="keycap keycap-inline">Tab</kbd> indents)
+                  </>
+                ) : (
+                  `Listening — type the ${activeBaselineSample.label} passage at a calm pace`
+                )
+              ) : (
+                'Click the passage above to start typing'
+              )}
             </span>
             {activeRecordedBaseline !== null && (
               <span className="baseline-recorded-meta">
-                Recorded baseline: {activeRecordedBaseline.netWPM.toFixed(1)} WPM
-                {' · '}
+                Saved: {activeRecordedBaseline.netWPM.toFixed(1)} WPM ·{' '}
                 {(activeRecordedBaseline.firstPassAccuracy * 100).toFixed(1)}%
-                first-pass
+                accuracy
                 {activeRecordedBaseline.p90IkiMs !== null
                   ? ` · p90 ${Math.round(activeRecordedBaseline.p90IkiMs)} ms`
                   : ''}

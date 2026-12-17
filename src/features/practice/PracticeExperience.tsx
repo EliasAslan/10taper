@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import gsap from 'gsap'
 import {
   activeBlockIndexForPosition,
   applyInput,
@@ -7,11 +8,11 @@ import {
   buildBlockSchedule,
   buildBlockTransition,
   buildCoachNarrative,
+  buildErrorReport,
   computeBlockActiveMs,
   computeBlockPerformance,
   computeSessionMetrics,
   createSession,
-  deadKeyLegendForCode,
   deriveLearningState,
   describeKeystroke,
   finishSession,
@@ -57,6 +58,8 @@ import {
 import { CodeEditorSurface } from './CodeEditorSurface'
 import { CoachDrawer } from './CoachDrawer'
 import { ParagraphFlowSurface } from './ParagraphFlowSurface'
+import { WordTapeSurface } from './WordTapeSurface'
+import { MOTION_EASE, prefersReducedMotion } from '../../ui/motion'
 import {
   playBackspaceClick,
   playCompletionChime,
@@ -263,6 +266,9 @@ function PracticeExperience() {
   const settingsRef = useRef<AppSettings | null>(null)
   const sessionModeRef = useRef<SessionMode>(sessionMode)
   const sessionLengthRef = useRef<SessionLength>(sessionLength)
+  const welcomeRef = useRef<HTMLElement | null>(null)
+  const pausePanelRef = useRef<HTMLDivElement | null>(null)
+  const blockPanelRef = useRef<HTMLElement | null>(null)
 
   useEffect(() => {
     settingsRef.current = settings
@@ -1008,6 +1014,7 @@ function PracticeExperience() {
         kind: profile.kind,
         focusKeys: request.focusKeys,
         bigrams: request.bigrams,
+        targetWords: request.targetWords,
         targetWpm: profile.targetWpm,
         minutes: 2,
         now,
@@ -1477,6 +1484,70 @@ function PracticeExperience() {
     return () => window.removeEventListener('keydown', onKey)
   })
 
+  // GSAP entrance for Setup view
+  useLayoutEffect(() => {
+    if (practice !== null || view !== 'practice') return
+    const el = welcomeRef.current
+    if (el === null || prefersReducedMotion()) return
+    const ctx = gsap.context(() => {
+      gsap.from('.welcome-copy, .welcome-telemetry, .welcome-console', {
+        y: 10,
+        opacity: 0,
+        duration: 0.34,
+        stagger: 0.055,
+        ease: MOTION_EASE,
+        clearProps: 'transform,opacity',
+      })
+    }, welcomeRef)
+    return () => ctx.revert()
+  }, [practice, view])
+
+  // GSAP entrance for Pause panel
+  useLayoutEffect(() => {
+    const el = pausePanelRef.current
+    if (!paused || el === null || prefersReducedMotion()) return
+    const ctx = gsap.context(() => {
+      gsap.fromTo(
+        el,
+        { y: 10, scale: 0.985, opacity: 0 },
+        {
+          y: 0,
+          scale: 1,
+          opacity: 1,
+          duration: 0.22,
+          ease: MOTION_EASE,
+          clearProps: 'transform,opacity',
+        },
+      )
+    }, pausePanelRef)
+    return () => ctx.revert()
+  }, [paused])
+
+  // GSAP entrance for 5-block transition overlay
+  const blockTransitionIndex =
+    practice?.blockTransition?.completedBlock.index ?? null
+  useLayoutEffect(() => {
+    const el = blockPanelRef.current
+    if (blockTransitionIndex === null || el === null || prefersReducedMotion()) {
+      return
+    }
+    const ctx = gsap.context(() => {
+      gsap.fromTo(
+        el,
+        { y: 12, scale: 0.985, opacity: 0 },
+        {
+          y: 0,
+          scale: 1,
+          opacity: 1,
+          duration: 0.26,
+          ease: MOTION_EASE,
+          clearProps: 'transform,opacity',
+        },
+      )
+    }, blockPanelRef)
+    return () => ctx.revert()
+  }, [blockTransitionIndex])
+
   // Esc resumes a paused session (the hidden input is detached while paused).
   useEffect(() => {
     if (
@@ -1554,6 +1625,10 @@ function PracticeExperience() {
     )
     .sort((a, b) => b.startedAtEpoch - a.startedAtEpoch)
   const latestProfileSummary = profileCompletedSummaries[0] ?? null
+  const recentProfileErrorReport = buildErrorReport(
+    profileCompletedSummaries.slice(0, 15),
+    { limit: 6 },
+  )
   const startGuardrailActive =
     activeProfile !== undefined &&
     needsAccuracyGuardrail(snapshotData?.summaries ?? [], activeProfile.id)
@@ -1727,8 +1802,9 @@ function PracticeExperience() {
 
         {view === 'onboarding' && activeSettings !== null && (
           <OnboardingScreen
-            key={onboardingStep}
+            key={`${onboardingStep}-${activeProfile?.id ?? 'default'}`}
             initialStep={onboardingStep}
+            initialProfileId={activeProfile?.id}
             baselines={activeSettings.baselines}
             soundEnabled={activeSettings.soundEnabled ?? false}
             onSaveBaseline={handleSaveBaseline}
@@ -1741,7 +1817,7 @@ function PracticeExperience() {
         )}
 
         {view === 'practice' && (
-          <section className="welcome">
+          <section ref={welcomeRef} className="welcome">
             {recoveryDraft !== null && (
               <div className="recovery-banner" role="region" aria-label="Interrupted session">
                 <div>
@@ -2015,6 +2091,26 @@ function PracticeExperience() {
                 </div>
 
                 <div className="welcome-console-actions">
+                  {recentProfileErrorReport.recommendedDrill !== null &&
+                    activeProfile !== undefined && (
+                      <button
+                        className="quiet-button"
+                        type="button"
+                        onClick={() => {
+                          const drill = recentProfileErrorReport.recommendedDrill
+                          if (drill === null) return
+                          unlockAudio()
+                          void startTargetedDrill(activeProfile.id, {
+                            focusKeys: drill.focusKeys,
+                            bigrams: drill.bigrams,
+                            targetWords: drill.targetWords,
+                            label: drill.label,
+                          })
+                        }}
+                      >
+                        Train top mistakes
+                      </button>
+                    )}
                   {!activeSettings?.onboardingCompleted && (
                     <button
                       className="quiet-button"
@@ -2395,7 +2491,9 @@ function PracticeExperience() {
       {!minimal && !complete && (
         <section className="focus-summary" aria-label="Session focus">
           <div className="focus-summary-row">
-            <span className="focus-summary-label">Today’s plan</span>
+            <span className="focus-summary-label">
+              {practice.drillLabel ?? 'Today’s plan'}
+            </span>
             {practice.plan.focus.length > 0 ? (
               <div className="focus-summary-chips">
                 {practice.plan.focus.map((focus) => (
@@ -2574,134 +2672,24 @@ function PracticeExperience() {
               onFocusInput={focusTypingInput}
             />
           ) : (
-            <section
-              className={`typing-surface${practice.state.phase === 'error' ? ' is-error' : ''}`}
-              aria-label="Typing passage"
-              aria-describedby="practice-instructions"
-              onClick={focusTypingInput}
-            >
-            <p className="sr-only" id="practice-instructions">
-              Type the centered word. If a character is wrong, press Backspace
-              before continuing.
-            </p>
-            <div
-              className="practice-flow-window"
-              data-blocked-pulse={
-                blockedPulse > 0 ? blockedPulse % 2 : undefined
-              }
-              data-strike-pulse={
-                practice.state.phase === 'ready' && practice.state.position > 0
-                  ? practice.state.position % 2
-                  : undefined
-              }
-            >
-              <span
-                className={`tape-center-caret${practice.state.phase === 'error' ? ' is-error-caret' : ''}`}
-                aria-hidden="true"
-              >
-                {practice.state.timing.pendingDeadKey !== null && (
-                  <span className="dead-key-caret-badge">
-                    {deadKeyLegendForCode(
-                      practice.state.timing.pendingDeadKey.code,
-                    )}
-                  </span>
-                )}
-              </span>
-              <div
-                className="practice-flow-rail"
-                data-testid="practice-text"
-                aria-hidden="true"
-                style={{
-                  transform: `translate3d(-${flowOffset}ch, -50%, 0)`,
-                }}
-              >
-                {prefixOffset > 0 && (
-                  <span
-                    className="practice-flow-spacer"
-                    style={{ width: `${prefixOffset}ch` }}
-                    aria-hidden="true"
-                  />
-                )}
-                {visibleWords.map((word, visibleIndex) => {
-                  const wordIndex = firstVisibleWord + visibleIndex
-                  const distance = wordIndex - activeWordIndex
-                  const isPast = distance < 0
-                  const hasMistake = practice.state.firstAttempts
-                    .slice(
-                      word.start,
-                      Math.min(
-                        practice.state.firstAttempts.length,
-                        word.end + (wordIndex < wordRanges.length - 1 ? 1 : 0),
-                      ),
-                    )
-                    .some((attempt) => attempt === 'wrong')
-                  const isWrongSeparator =
-                    practice.state.phase === 'error' &&
-                    practice.state.position - 1 === word.end
-                  return (
-                    <span
-                      className={`practice-word${wordIndex === activeWordIndex ? ' is-active' : ''}${isPast ? ' is-past' : ''}${hasMistake ? ' has-mistake' : ''}`}
-                      data-distance={distance}
-                      data-word-index={wordIndex}
-                      style={{
-                        marginRight: isWrongSeparator
-                          ? '0ch'
-                          : `${FLOW_WORD_GAP}ch`,
-                      }}
-                      key={wordIndex}
-                    >
-                      <span className="practice-word-visual">
-                        {Array.from(word.text).map((targetCharacter, offset) => {
-                          const index = word.start + offset
-                          const actual = practice.state.buffer[index]
-                          const isWrong =
-                            practice.state.phase === 'error' &&
-                            index === practice.state.position - 1
-                          const isCurrent =
-                            index === practice.state.position &&
-                            practice.state.phase === 'ready'
-                          const isJustTyped =
-                            wordIndex === activeWordIndex &&
-                            practice.state.phase === 'ready' &&
-                            index === practice.state.position - 1
-                          const classNames = [
-                            'practice-character',
-                            index < practice.state.position && !isWrong
-                              ? 'is-typed'
-                              : '',
-                            isJustTyped ? 'is-just-typed' : '',
-                            isWrong ? 'is-wrong' : '',
-                            isCurrent ? 'is-current' : '',
-                          ]
-                            .filter(Boolean)
-                            .join(' ')
-                          return (
-                            <span
-                              className={classNames}
-                              data-position={index}
-                              key={index}
-                            >
-                              {isWrong && actual !== undefined
-                                ? actual === ' '
-                                  ? '·'
-                                  : actual
-                                : targetCharacter}
-                            </span>
-                          )
-                        })}
-                        {isWrongSeparator && (
-                          <span className="practice-character is-wrong separator-error">
-                            {wrongCharacter === ' ' ? '·' : wrongCharacter}
-                          </span>
-                        )}
-                      </span>
-                    </span>
-                  )
-                })}
-              </div>
-            </div>
-            <span className="sr-only">{practice.exercise.text}</span>
-          </section>
+            <WordTapeSurface
+              exercise={practice.exercise}
+              state={practice.state}
+              wordRanges={wordRanges}
+              visibleWords={visibleWords}
+              firstVisibleWord={firstVisibleWord}
+              activeWordIndex={activeWordIndex}
+              prefixOffset={prefixOffset}
+              flowOffset={flowOffset}
+              flowWordGap={FLOW_WORD_GAP}
+              wrongCharacter={wrongCharacter}
+              blockedPulse={blockedPulse}
+              isActivelyTyping={isActivelyTyping}
+              liveWpm={liveWpm}
+              reducedMotion={activeSettings.reducedMotion}
+              themeKey={`${activeSettings.theme}:${activeSettings.themePreset ?? 'graphite'}`}
+              onFocusInput={focusTypingInput}
+            />
           )}
 
           {!minimal && activeSettings.showHandGuide && (() => {
@@ -2785,16 +2773,38 @@ function PracticeExperience() {
                 {isError ? (
                   <>
                     <span className="error-mark" aria-hidden="true">!</span>
-                    <span>
-                      Backspace to correct
-                      {wrongCharacter === undefined
-                        ? ''
-                        : ` “${wrongCharacter}”`}
-                      {repeatedErrors >= 2 && expectedCharacter !== undefined && (
+                    <span className="error-live-detail">
+                      {wrongCharacter !== undefined &&
+                      expectedCharacter !== undefined ? (
+                        <>
+                          Typed{' '}
+                          <kbd className="keycap keycap-inline">
+                            {wrongCharacter === ' '
+                              ? 'Space'
+                              : wrongCharacter === '\n'
+                                ? '↵'
+                                : wrongCharacter}
+                          </kbd>{' '}
+                          · Expected{' '}
+                          <kbd className="keycap keycap-inline">
+                            {expectedCharacter === ' '
+                              ? 'Space'
+                              : expectedCharacter === '\n'
+                                ? '↵'
+                                : expectedCharacter}
+                          </kbd>{' '}
+                          · <kbd className="keycap keycap-inline">⌫</kbd>{' '}
+                          Backspace
+                        </>
+                      ) : (
+                        <>
+                          <kbd className="keycap keycap-inline">⌫</kbd>{' '}
+                          Backspace to correct
+                        </>
+                      )}
+                      {repeatedErrors >= 2 && expectedFinger !== null && (
                         <span className="finger-tip">
-                          {' '}· Expected “{expectedCharacter}”
-                          {expectedFinger !== null &&
-                            ` (${expectedFinger.hand} ${expectedFinger.finger})`}
+                          {' '}· {expectedFinger.hand} {expectedFinger.finger}
                         </span>
                       )}
                     </span>
@@ -2820,6 +2830,7 @@ function PracticeExperience() {
           {practice.blockTransition !== null && (
             <div className="stage-overlay-scrim">
               <section
+                ref={blockPanelRef}
                 className="block-transition-panel"
                 role="region"
                 aria-live="polite"
@@ -2905,7 +2916,7 @@ function PracticeExperience() {
             pendingConfirm === null &&
             practice.blockTransition === null && (
               <div className="stage-overlay-scrim is-pause-scrim">
-                <div className="pause-panel">
+                <div ref={pausePanelRef} className="pause-panel">
                   <div>
                     <h2>Paused</h2>
                     <p>

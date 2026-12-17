@@ -2,11 +2,14 @@ import { describe, expect, it } from 'vitest'
 import {
   buildCoachNarrative,
   buildConfusionMatrix,
+  buildErrorReport,
   buildSessionTimeline,
   classifyErrors,
+  extractWordAtPosition,
 } from './analysis'
 import type { ProfileLearningState } from './adaptation'
-import type { SessionPlan } from './planner'
+import { createContentPack, generateExercise } from './generator'
+import { planTargetedDrill, type SessionPlan } from './planner'
 import type { ProfileStats } from './stats'
 import type { InsertWrongEvent } from './types'
 
@@ -168,5 +171,103 @@ describe('engine analysis', () => {
     expect(narrative.entries.some((e) => e.kind === 'bigram')).toBe(true)
     expect(narrative.entries.some((e) => e.kind === 'review')).toBe(true)
     expect(narrative.entries.some((e) => e.kind === 'mastered')).toBe(true)
+  })
+
+  it('extracts the exact word around an error position and ignores whitespace', () => {
+    const units = Array.from('steady flow through')
+    expect(extractWordAtPosition(units, 2)).toBe('steady')
+    expect(extractWordAtPosition(units, 6)).toBeNull()
+    expect(extractWordAtPosition(units, 14)).toBe('through')
+  })
+
+  it('builds a deep error report with top missed keys, words, contexts, and drill prescription', () => {
+    const summaries = [
+      {
+        target: 'through the night through',
+        errors: [
+          makeError({ position: 2, expectedChar: 'r', actualChar: 'e', actualCode: 'KeyE' }),
+          makeError({ position: 20, expectedChar: 'r', actualChar: 'e', actualCode: 'KeyE' }),
+          makeError({ position: 10, expectedChar: 'e', actualChar: 'r', actualCode: 'KeyR' }),
+        ],
+      },
+      {
+        target: 'clean session',
+        errors: [],
+      },
+    ]
+
+    const report = buildErrorReport(summaries)
+    expect(report.totalErrors).toBe(3)
+    expect(report.totalSessions).toBe(2)
+    expect(report.sessionsWithErrors).toBe(1)
+    expect(report.cleanSessions).toBe(1)
+    expect(report.avgErrorsPerSession).toBe(1.5)
+    expect(report.dominantCategory).toBe('adjacentKey')
+    expect(report.coachingTip).toBeTruthy()
+
+    expect(report.topMissedKeys[0]).toMatchObject({
+      expected: 'r',
+      count: 2,
+      topSubstitution: { actual: 'e', count: 2 },
+    })
+    expect(report.topMissedWords[0]).toMatchObject({
+      word: 'through',
+      count: 2,
+      missedChars: ['r'],
+      topSlip: { expected: 'r', actual: 'e', count: 2 },
+    })
+    expect(report.topErrorContexts[0]).toMatchObject({
+      bigram: 'hr',
+      prevChar: 'h',
+      expectedChar: 'r',
+      count: 2,
+      topActual: 'e',
+    })
+    expect(report.recommendedDrill).not.toBeNull()
+    expect(report.recommendedDrill?.focusKeys).toContain('r')
+    expect(report.recommendedDrill?.targetWords).toContain('through')
+    expect(report.recommendedDrill?.bigrams).toContain('hr')
+  })
+
+  it('returns an empty error report when sessions have zero mistakes', () => {
+    const report = buildErrorReport([{ target: 'steady flow', errors: [] }])
+    expect(report.totalErrors).toBe(0)
+    expect(report.cleanSessions).toBe(1)
+    expect(report.dominantCategory).toBeNull()
+    expect(report.coachingTip).toBeNull()
+    expect(report.recommendedDrill).toBeNull()
+  })
+
+  it('weights targeted mistake words into drill generation deterministically', () => {
+    const pack = createContentPack({
+      id: 'test-en',
+      profileId: 'natural-en',
+      language: 'en',
+      version: '1',
+      separator: ' ',
+      units: [
+        { text: 'through', band: 1 },
+        { text: 'thought', band: 1 },
+        { text: 'alpha', band: 1 },
+        { text: 'beta', band: 1 },
+        { text: 'gamma', band: 1 },
+        { text: 'delta', band: 1 },
+        { text: 'omega', band: 1 },
+        { text: 'sigma', band: 1 },
+      ],
+    })
+    const plan = planTargetedDrill({
+      profileId: 'natural-en',
+      kind: 'natural',
+      focusKeys: ['r'],
+      bigrams: ['hr'],
+      targetWords: ['through'],
+      now: 1_000,
+      seed: 42,
+    })
+    const ex1 = generateExercise(plan, pack, { unitBudget: 240, recentWindow: 2 })
+    const ex2 = generateExercise(plan, pack, { unitBudget: 240, recentWindow: 2 })
+    expect(ex1.text).toBe(ex2.text)
+    expect(ex1.words.filter((w) => w === 'through').length).toBeGreaterThanOrEqual(3)
   })
 })

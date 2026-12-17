@@ -260,7 +260,8 @@ export function generateExercise(
     const hasTargets =
       block.focusKeys.length > 0 ||
       block.reviewKeys.length > 0 ||
-      block.bigrams.length > 0
+      block.bigrams.length > 0 ||
+      (block.targetWords !== undefined && block.targetWords.length > 0)
 
     while (
       (used < blockBudget || (isLastBlock && words.length < minWords)) &&
@@ -521,8 +522,16 @@ function groupTouchesTargets(
     focusKeys: readonly string[]
     reviewKeys: readonly string[]
     bigrams: readonly string[]
+    targetWords?: readonly string[]
   },
 ): boolean {
+  if (block.targetWords !== undefined) {
+    for (const word of block.targetWords) {
+      if (group.combinedText === word || group.combinedText.includes(word)) {
+        return true
+      }
+    }
+  }
   for (const key of block.focusKeys) {
     if (group.combinedText.includes(key)) return true
   }
@@ -541,6 +550,7 @@ function groupWeight(
     focusKeys: readonly string[]
     reviewKeys: readonly string[]
     bigrams: readonly string[]
+    targetWords?: readonly string[]
   },
   deficitBoost: number,
   fatiguedHand: 'left' | 'right' | null,
@@ -548,7 +558,8 @@ function groupWeight(
   const hasTargets =
     block.focusKeys.length > 0 ||
     block.reviewKeys.length > 0 ||
-    block.bigrams.length > 0
+    block.bigrams.length > 0 ||
+    (block.targetWords !== undefined && block.targetWords.length > 0)
 
   // Base weight: in warm-up / flow blocks (no focus targets), heavily favor
   // familiar Band 1 & 2 fluency units over Band 3 unfamiliar items.
@@ -558,6 +569,15 @@ function groupWeight(
   }
 
   let targetGain = 0
+  if (block.targetWords !== undefined) {
+    for (const word of block.targetWords) {
+      if (group.combinedText === word) {
+        targetGain += 14 * deficitBoost
+      } else if (group.combinedText.includes(word)) {
+        targetGain += 7 * deficitBoost
+      }
+    }
+  }
   for (const key of block.focusKeys) {
     const hits = countOccurrences(group.combinedText, key)
     if (hits > 0) {

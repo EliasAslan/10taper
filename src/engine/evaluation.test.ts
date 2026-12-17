@@ -282,6 +282,11 @@ describe('pilot hypothesis evaluation and inconclusive reporting', () => {
     expect(result.wpmDelta).toBeGreaterThanOrEqual(10)
     expect(result.rollingAccuracy).toBeGreaterThanOrEqual(0.98)
     expect(result.repairLatencyDeltaMs).toBeLessThan(0)
+    expect(result.sessionsProgressPct).toBe(100)
+    expect(result.wpmGainProgressPct).toBe(100)
+    expect(result.accuracyDeltaPct).toBeGreaterThan(0)
+    expect(result.baselineAgeDays).toBe(35)
+    expect(result.nextMilestone).toContain('Target reached')
   })
 
   it('suggests stopping calmly when fatigue signals appear', () => {

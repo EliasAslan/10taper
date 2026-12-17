@@ -623,3 +623,459 @@ export function buildCoachNarrative(
 
   return { headline, entries }
 }
+
+/* -------------------------------------------------------------------------- */
+/* Deep Error Report & Remediation Prescription                               */
+/* -------------------------------------------------------------------------- */
+
+export interface MissedKeyEntry {
+  expected: string
+  count: number
+  sharePct: number
+  topSubstitution: { actual: string; count: number } | null
+  category: ErrorCategory
+}
+
+export interface MissedWordEntry {
+  word: string
+  count: number
+  missedChars: string[]
+  topSlip: { expected: string; actual: string; count: number } | null
+}
+
+export interface ErrorContextEntry {
+  bigram: string
+  prevChar: string
+  expectedChar: string
+  count: number
+  topActual: string
+}
+
+export interface ErrorDrillPrescription {
+  focusKeys: string[]
+  bigrams: string[]
+  targetWords: string[]
+  label: string
+  reason: string
+}
+
+export interface ErrorReport {
+  totalErrors: number
+  totalSessions: number
+  sessionsWithErrors: number
+  cleanSessions: number
+  avgErrorsPerSession: number
+  breakdown: ErrorBreakdown
+  dominantCategory: ErrorCategory | null
+  coachingTip: string | null
+  confusionMatrix: SparseConfusionMatrix
+  topMissedKeys: MissedKeyEntry[]
+  topMissedWords: MissedWordEntry[]
+  topErrorContexts: ErrorContextEntry[]
+  recommendedDrill: ErrorDrillPrescription | null
+}
+
+const CATEGORY_COACHING_TIPS: Record<ErrorCategory, string> = {
+  layerSlip:
+    'Hold Shift or AltGr a beat earlier before pressing the target key so the modifier latches cleanly.',
+  adjacentKey:
+    'Lighten speed slightly on outer-row reaches and return fingers to the home row between words.',
+  sameFingerSequence:
+    'Give consecutive same-finger jumps an extra fraction of a beat instead of rushing the second press.',
+  oppositeHand:
+    'Keep left and right hand alternation even so the opposite hand does not fire ahead of sequence.',
+  other:
+    'Slow down slightly on unfamiliar patterns and let clean first-pass hits set the pace.',
+}
+
+export function errorCategoryCoachingTip(category: ErrorCategory): string {
+  return CATEGORY_COACHING_TIPS[category]
+}
+
+function isWhitespace(ch: string | undefined): boolean {
+  return ch === undefined || ch === ' ' || ch === '\n' || ch === '\t' || ch === '\r'
+}
+
+/**
+ * Extracts the contiguous non-whitespace word or token containing `position`.
+ * Returns null when the error occurred on whitespace itself or out of bounds.
+ */
+export function extractWordAtPosition(
+  units: readonly string[],
+  position: number,
+): string | null {
+  if (position < 0 || position >= units.length) return null
+  if (isWhitespace(units[position])) return null
+
+  let start = position
+  while (start > 0 && !isWhitespace(units[start - 1])) {
+    start -= 1
+  }
+  let end = position + 1
+  while (end < units.length && !isWhitespace(units[end])) {
+    end += 1
+  }
+
+  const raw = units.slice(start, end).join('')
+  if (raw.length < 2 || raw.length > 36) return null
+  return raw
+}
+
+export function buildErrorReport(
+  summaries: readonly Pick<SessionSummary, 'errors' | 'target'>[],
+  options: { limit?: number } = {},
+): ErrorReport {
+  const limit = options.limit ?? 8
+  const counts: Record<ErrorCategory, number> = {
+    layerSlip: 0,
+    adjacentKey: 0,
+    sameFingerSequence: 0,
+    oppositeHand: 0,
+    other: 0,
+  }
+
+  let totalErrors = 0
+  let sessionsWithErrors = 0
+
+  const missedKeyMap = new Map<
+    string,
+    {
+      count: number
+      subs: Map<string, number>
+      categories: Map<ErrorCategory, number>
+    }
+  >()
+
+  const missedWordMap = new Map<
+    string,
+    {
+      count: number
+      chars: Map<string, number>
+      slips: Map<string, { expected: string; actual: string; count: number }>
+    }
+  >()
+
+  const contextMap = new Map<
+    string,
+    {
+      prevChar: string
+      expectedChar: string
+      count: number
+      actuals: Map<string, number>
+    }
+  >()
+
+  // Track confusion pairs with accurate per-summary target classification
+  const expectedTotals = new Map<string, number>()
+  const pairMap = new Map<
+    string,
+    {
+      expected: string
+      actual: string
+      count: number
+      categories: Map<ErrorCategory, number>
+    }
+  >()
+
+  for (const summary of summaries) {
+    if (summary.errors.length > 0) {
+      sessionsWithErrors += 1
+    }
+    const units = Array.from(summary.target)
+
+    for (const error of summary.errors) {
+      totalErrors += 1
+      const category = classifyError(error, units)
+      counts[category] += 1
+
+      // 1. Most-missed keys
+      let keyEntry = missedKeyMap.get(error.expectedChar)
+      if (keyEntry === undefined) {
+        keyEntry = {
+          count: 0,
+          subs: new Map(),
+          categories: new Map(),
+        }
+        missedKeyMap.set(error.expectedChar, keyEntry)
+      }
+      keyEntry.count += 1
+      keyEntry.subs.set(
+        error.actualChar,
+        (keyEntry.subs.get(error.actualChar) ?? 0) + 1,
+      )
+      keyEntry.categories.set(
+        category,
+        (keyEntry.categories.get(category) ?? 0) + 1,
+      )
+
+      // 2. Confusion pairs
+      expectedTotals.set(
+        error.expectedChar,
+        (expectedTotals.get(error.expectedChar) ?? 0) + 1,
+      )
+      const pairKey = `${error.expectedChar}\u0000${error.actualChar}`
+      let pairEntry = pairMap.get(pairKey)
+      if (pairEntry === undefined) {
+        pairEntry = {
+          expected: error.expectedChar,
+          actual: error.actualChar,
+          count: 0,
+          categories: new Map(),
+        }
+        pairMap.set(pairKey, pairEntry)
+      }
+      pairEntry.count += 1
+      pairEntry.categories.set(
+        category,
+        (pairEntry.categories.get(category) ?? 0) + 1,
+      )
+
+      // 3. Most-missed words / tokens
+      const word = extractWordAtPosition(units, error.position)
+      if (word !== null) {
+        let wordEntry = missedWordMap.get(word)
+        if (wordEntry === undefined) {
+          wordEntry = {
+            count: 0,
+            chars: new Map(),
+            slips: new Map(),
+          }
+          missedWordMap.set(word, wordEntry)
+        }
+        wordEntry.count += 1
+        wordEntry.chars.set(
+          error.expectedChar,
+          (wordEntry.chars.get(error.expectedChar) ?? 0) + 1,
+        )
+        const slipKey = `${error.expectedChar}\u0000${error.actualChar}`
+        const existingSlip = wordEntry.slips.get(slipKey)
+        if (existingSlip === undefined) {
+          wordEntry.slips.set(slipKey, {
+            expected: error.expectedChar,
+            actual: error.actualChar,
+            count: 1,
+          })
+        } else {
+          existingSlip.count += 1
+        }
+      }
+
+      // 4. Error context bigrams (prevChar -> expectedChar)
+      if (error.position > 0 && error.position < units.length) {
+        const prevChar = units[error.position - 1]
+        if (
+          prevChar !== undefined &&
+          prevChar !== '\n' &&
+          error.expectedChar !== '\n'
+        ) {
+          const bigram = `${prevChar}${error.expectedChar}`
+          let ctxEntry = contextMap.get(bigram)
+          if (ctxEntry === undefined) {
+            ctxEntry = {
+              prevChar,
+              expectedChar: error.expectedChar,
+              count: 0,
+              actuals: new Map(),
+            }
+            contextMap.set(bigram, ctxEntry)
+          }
+          ctxEntry.count += 1
+          ctxEntry.actuals.set(
+            error.actualChar,
+            (ctxEntry.actuals.get(error.actualChar) ?? 0) + 1,
+          )
+        }
+      }
+    }
+  }
+
+  const pickTopCategory = (map: Map<ErrorCategory, number>): ErrorCategory => {
+    let best: ErrorCategory = 'other'
+    let bestCount = -1
+    for (const [cat, c] of map.entries()) {
+      if (c > bestCount) {
+        best = cat
+        bestCount = c
+      }
+    }
+    return best
+  }
+
+  // Build accurately classified sparse confusion matrix
+  const expectedKeys = [...expectedTotals.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, limit)
+    .map(([ch]) => ch)
+  const expectedSet = new Set(expectedKeys)
+
+  const actualTotals = new Map<string, number>()
+  for (const pair of pairMap.values()) {
+    if (!expectedSet.has(pair.expected)) continue
+    actualTotals.set(
+      pair.actual,
+      (actualTotals.get(pair.actual) ?? 0) + pair.count,
+    )
+  }
+  const actualKeys = [...actualTotals.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, limit)
+    .map(([ch]) => ch)
+  const actualSet = new Set(actualKeys)
+
+  const matrixCounts: Record<string, Record<string, number>> = {}
+  for (const exp of expectedKeys) {
+    matrixCounts[exp] = {}
+  }
+  let maxCell = 0
+  for (const pair of pairMap.values()) {
+    if (!expectedSet.has(pair.expected) || !actualSet.has(pair.actual)) continue
+    const row = matrixCounts[pair.expected]
+    if (row !== undefined) {
+      row[pair.actual] = pair.count
+      if (pair.count > maxCell) maxCell = pair.count
+    }
+  }
+
+  const topPairs: ConfusionPair[] = [...pairMap.values()]
+    .sort(
+      (a, b) =>
+        b.count - a.count ||
+        a.expected.localeCompare(b.expected) ||
+        a.actual.localeCompare(b.actual),
+    )
+    .slice(0, 10)
+    .map((pair) => ({
+      expected: pair.expected,
+      actual: pair.actual,
+      count: pair.count,
+      category: pickTopCategory(pair.categories),
+    }))
+
+  const confusionMatrix: SparseConfusionMatrix = {
+    expectedKeys,
+    actualKeys,
+    counts: matrixCounts,
+    maxCell,
+    totalErrors,
+    topPairs,
+  }
+
+  const topMissedKeys: MissedKeyEntry[] = [...missedKeyMap.entries()]
+    .sort((a, b) => b[1].count - a[1].count || a[0].localeCompare(b[0]))
+    .slice(0, limit)
+    .map(([expected, entry]) => {
+      const topSub = [...entry.subs.entries()].sort(
+        (a, b) => b[1] - a[1] || a[0].localeCompare(b[0]),
+      )[0]
+      return {
+        expected,
+        count: entry.count,
+        sharePct: totalErrors > 0 ? (entry.count / totalErrors) * 100 : 0,
+        topSubstitution:
+          topSub !== undefined ? { actual: topSub[0], count: topSub[1] } : null,
+        category: pickTopCategory(entry.categories),
+      }
+    })
+
+  const topMissedWords: MissedWordEntry[] = [...missedWordMap.entries()]
+    .sort((a, b) => b[1].count - a[1].count || a[0].localeCompare(b[0]))
+    .slice(0, limit)
+    .map(([word, entry]) => {
+      const missedChars = [...entry.chars.entries()]
+        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+        .map(([ch]) => ch)
+        .slice(0, 3)
+      const topSlip =
+        [...entry.slips.values()].sort(
+          (a, b) => b.count - a.count || a.expected.localeCompare(b.expected),
+        )[0] ?? null
+      return {
+        word,
+        count: entry.count,
+        missedChars,
+        topSlip,
+      }
+    })
+
+  const topErrorContexts: ErrorContextEntry[] = [...contextMap.entries()]
+    .sort((a, b) => b[1].count - a[1].count || a[0].localeCompare(b[0]))
+    .slice(0, limit)
+    .map(([bigram, entry]) => {
+      const topActual =
+        [...entry.actuals.entries()].sort(
+          (a, b) => b[1] - a[1] || a[0].localeCompare(b[0]),
+        )[0]?.[0] ?? ''
+      return {
+        bigram,
+        prevChar: entry.prevChar,
+        expectedChar: entry.expectedChar,
+        count: entry.count,
+        topActual,
+      }
+    })
+
+  const breakdown: ErrorBreakdown = { total: totalErrors, counts }
+  const dominantCategory: ErrorCategory | null =
+    totalErrors === 0
+      ? null
+      : (
+          [
+            'adjacentKey',
+            'layerSlip',
+            'sameFingerSequence',
+            'oppositeHand',
+            'other',
+          ] as const
+        ).reduce<ErrorCategory>(
+          (best, cat) => (counts[cat] > counts[best] ? cat : best),
+          'adjacentKey',
+        )
+
+  const coachingTip =
+    dominantCategory !== null ? CATEGORY_COACHING_TIPS[dominantCategory] : null
+
+  const drillFocusKeys = topMissedKeys
+    .map((k) => k.expected)
+    .filter((ch) => !isWhitespace(ch))
+    .slice(0, 3)
+  const drillBigrams = topErrorContexts
+    .map((ctx) => ctx.bigram)
+    .filter((b) => !b.includes(' '))
+    .slice(0, 4)
+  const drillWords = topMissedWords.map((w) => w.word).slice(0, 6)
+
+  const recommendedDrill: ErrorDrillPrescription | null =
+    drillFocusKeys.length > 0 || drillWords.length > 0
+      ? {
+          focusKeys: drillFocusKeys,
+          bigrams: drillBigrams,
+          targetWords: drillWords,
+          label: 'Mistake remediation drill',
+          reason:
+            drillFocusKeys.length > 0
+              ? `Targets your most missed keys (${drillFocusKeys.map(formatKey).join(', ')})${
+                  drillWords.length > 0
+                    ? ` and ${drillWords.length} frequently missed ${drillWords.length === 1 ? 'word' : 'words'}`
+                    : ''
+                }`
+              : `Targets your ${drillWords.length} most missed words`,
+        }
+      : null
+
+  const totalSessions = summaries.length
+  return {
+    totalErrors,
+    totalSessions,
+    sessionsWithErrors,
+    cleanSessions: Math.max(0, totalSessions - sessionsWithErrors),
+    avgErrorsPerSession: totalSessions > 0 ? totalErrors / totalSessions : 0,
+    breakdown,
+    dominantCategory,
+    coachingTip,
+    confusionMatrix,
+    topMissedKeys,
+    topMissedWords,
+    topErrorContexts,
+    recommendedDrill,
+  }
+}

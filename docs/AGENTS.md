@@ -133,5 +133,5 @@ If a decision materially affects architecture, stop and ask before implementing.
 Every agent must record its changes in `src/content/changelog.ts` so they appear on the **Settings → Changelog** page in the app:
 
 - Prepend a new `ChangelogEntry` to `CHANGELOG` in `src/content/changelog.ts` for any user-visible, UI/design, settings, or behavior change.
-- Include `id`, ISO `date` (`YYYY-MM-DD`), concise `title`, plain-language `summary`, and concrete `changes` items (`area`, `description`, and `files`).
-- Keep descriptions factual and specific; do not leave stale or undocumented UI changes.
+- Include `id`, `version`, ISO `date` (`YYYY-MM-DD`), a short human-readable `title`, a plain-language `summary`, and `changes` items (`area`, short `title`, user-facing `description`, and optional `files`).
+- Write for the typist, not for a git log: describe what feels or works better in plain words, and keep raw file paths in `files` so they stay collapsed under Technical details.

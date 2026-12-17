@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import gsap from 'gsap'
 import {
   detectSwissLayoutMismatch,
   layerLabel,
@@ -24,7 +25,18 @@ import {
   setSoundSettings,
 } from '../practice/sound'
 import { SelectField } from '../../ui/SelectField'
+import { MOTION_EASE, prefersReducedMotion } from '../../ui/motion'
 import { CHANGELOG } from '../../content/changelog'
+
+function formatReleaseDate(iso: string): string {
+  const [year, month, day] = iso.split('-').map(Number)
+  if (!year || !month || !day) return iso
+  return new Date(year, month - 1, day).toLocaleDateString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  })
+}
 
 export interface SettingsScreenProps {
   settings: AppSettings
@@ -316,6 +328,24 @@ export function SettingsScreen({
   )
   const [busy, setBusy] = useState(false)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const changelogRef = useRef<HTMLDivElement | null>(null)
+
+  useLayoutEffect(() => {
+    if (section !== 'changelog') return
+    const el = changelogRef.current
+    if (el === null || prefersReducedMotion()) return
+    const ctx = gsap.context(() => {
+      gsap.from('.changelog-release', {
+        y: 10,
+        opacity: 0,
+        duration: 0.32,
+        stagger: 0.06,
+        ease: MOTION_EASE,
+        clearProps: 'transform,opacity',
+      })
+    }, changelogRef)
+    return () => ctx.revert()
+  }, [section])
 
   async function save(next: AppSettings): Promise<void> {
     setErrorMessage(null)
@@ -489,37 +519,75 @@ export function SettingsScreen({
       </div>
 
       {section === 'changelog' ? (
-        <div className="changelog-list" aria-label="Recorded changes">
-          {CHANGELOG.map((entry) => (
-            <article className="changelog-entry" key={entry.id}>
-              <header className="changelog-entry-header">
-                <div>
-                  <h2>{entry.title}</h2>
-                  <p className="changelog-summary">{entry.summary}</p>
+        <div
+          ref={changelogRef}
+          className="changelog-timeline"
+          aria-label="Release notes"
+        >
+          {CHANGELOG.map((entry, entryIndex) => {
+            const allFiles = [
+              ...new Set(entry.changes.flatMap((item) => item.files ?? [])),
+            ]
+            const isLatest = entryIndex === 0
+            return (
+              <article
+                className={`changelog-release${isLatest ? ' is-latest' : ''}`}
+                key={entry.id}
+              >
+                <div className="changelog-rail">
+                  <div className="changelog-rail-meta">
+                    <span className="changelog-version">{entry.version}</span>
+                    {isLatest && (
+                      <span className="changelog-latest-tag">Latest</span>
+                    )}
+                  </div>
+                  <time className="changelog-date" dateTime={entry.date}>
+                    {formatReleaseDate(entry.date)}
+                  </time>
                 </div>
-                <time className="changelog-date" dateTime={entry.date}>
-                  {entry.date}
-                </time>
-              </header>
-              <ul className="changelog-items">
-                {entry.changes.map((item, index) => (
-                  <li className="changelog-item" key={`${entry.id}-${index}`}>
-                    <span className="changelog-area">{item.area}</span>
-                    <div className="changelog-detail">
-                      <p>{item.description}</p>
-                      {item.files !== undefined && item.files.length > 0 && (
-                        <div className="changelog-files">
-                          {item.files.map((file) => (
-                            <code key={file}>{file}</code>
-                          ))}
+
+                <div className="changelog-card">
+                  <header className="changelog-card-header">
+                    <h2>{entry.title}</h2>
+                    <p className="changelog-summary">{entry.summary}</p>
+                  </header>
+
+                  <ul className="changelog-highlights">
+                    {entry.changes.map((item, index) => (
+                      <li
+                        className="changelog-highlight"
+                        key={`${entry.id}-${index}`}
+                      >
+                        <div className="changelog-highlight-top">
+                          <span
+                            className={`changelog-badge is-${item.area.toLowerCase()}`}
+                          >
+                            {item.area}
+                          </span>
+                          <strong>{item.title}</strong>
                         </div>
-                      )}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </article>
-          ))}
+                        <p>{item.description}</p>
+                      </li>
+                    ))}
+                  </ul>
+
+                  {allFiles.length > 0 && (
+                    <details className="changelog-tech-details">
+                      <summary>
+                        Technical details ({allFiles.length}{' '}
+                        {allFiles.length === 1 ? 'file' : 'files'})
+                      </summary>
+                      <div className="changelog-files">
+                        {allFiles.map((file) => (
+                          <code key={file}>{file}</code>
+                        ))}
+                      </div>
+                    </details>
+                  )}
+                </div>
+              </article>
+            )
+          })}
         </div>
       ) : (
         <>

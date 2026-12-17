@@ -1,10 +1,10 @@
-import { useMemo, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import gsap from 'gsap'
 import {
   DEFAULTS,
   SWISS_GERMAN,
   buildCoachNarrative,
-  buildConfusionMatrix,
-  classifySummaryErrors,
+  buildErrorReport,
   deriveLearningState,
   describeKeystroke,
   describeTransition,
@@ -30,9 +30,14 @@ import {
 import {
   CoachDecisionLogCard,
   ErrorBreakdownCard,
+  ErrorContextsCard,
+  ErrorOverviewBanner,
   SparseConfusionMatrixCard,
+  TopMissedKeysCard,
+  TopMissedWordsCard,
 } from './ErrorAnalysisCharts'
 import { SelectField } from '../../ui/SelectField'
+import { MOTION_EASE, prefersReducedMotion } from '../../ui/motion'
 
 export interface StatsScreenProps {
   profiles: readonly ProfileSettings[]
@@ -155,8 +160,72 @@ export function StatsScreen({
   const [tableFilter, setTableFilter] = useState<TableFilter>('all')
   const [tableSearch, setTableSearch] = useState('')
   const [now] = useState(() => Date.now())
-
+  const statsRef = useRef<HTMLElement | null>(null)
   const scope = showAllProfiles ? 'all' : selectedProfileId
+
+  useLayoutEffect(() => {
+    const root = statsRef.current
+    if (root === null || prefersReducedMotion()) return
+    const ctx = gsap.context(() => {
+      const cards = root.querySelectorAll(
+        '.error-overview-banner, .analytics-chart-card, .pilot-eval-card, .stats-table-wrap',
+      )
+      if (cards.length > 0) {
+        gsap.from(cards, {
+          y: 8,
+          opacity: 0,
+          duration: 0.3,
+          stagger: 0.045,
+          ease: MOTION_EASE,
+          clearProps: 'transform,opacity',
+        })
+      }
+
+      const bars = root.querySelectorAll('.finger-bar-fill, .weak-key-fill')
+      if (bars.length > 0) {
+        gsap.from(bars, {
+          scaleX: 0,
+          transformOrigin: 'left center',
+          duration: 0.42,
+          stagger: 0.02,
+          delay: 0.06,
+          ease: MOTION_EASE,
+          clearProps: 'transform',
+        })
+      }
+
+      const trendLine = root.querySelector<SVGGeometryElement>('.chart-wpm-line')
+      if (trendLine !== null && typeof trendLine.getTotalLength === 'function') {
+        const len = trendLine.getTotalLength()
+        if (len > 0) {
+          gsap.fromTo(
+            trendLine,
+            { strokeDasharray: len, strokeDashoffset: len },
+            {
+              strokeDashoffset: 0,
+              duration: 0.62,
+              delay: 0.08,
+              ease: MOTION_EASE,
+              clearProps: 'strokeDasharray,strokeDashoffset',
+            },
+          )
+        }
+      }
+
+      const keys = root.querySelectorAll('.heatmap-key')
+      if (keys.length > 0) {
+        gsap.from(keys, {
+          y: 4,
+          opacity: 0,
+          duration: 0.22,
+          stagger: 0.007,
+          ease: MOTION_EASE,
+          clearProps: 'transform,opacity',
+        })
+      }
+    }, statsRef)
+    return () => ctx.revert()
+  }, [tab, scope, timeRange, heatmapLayer])
 
   const profileMap = useMemo(
     () => new Map(profiles.map((p) => [p.id, p])),
@@ -267,17 +336,8 @@ export function StatsScreen({
     })
   }, [activeProfile, baselines, isAll, now, summaries])
 
-  const errorBreakdown = useMemo(
-    () => classifySummaryErrors(filteredSummaries),
-    [filteredSummaries],
-  )
-
-  const confusionMatrix = useMemo(
-    () =>
-      buildConfusionMatrix(
-        filteredSummaries.flatMap((s) => s.errors),
-        8,
-      ),
+  const errorReport = useMemo(
+    () => buildErrorReport(filteredSummaries, { limit: 8 }),
     [filteredSummaries],
   )
 
@@ -394,7 +454,7 @@ export function StatsScreen({
     inspectedChar !== null ? describeKeystroke(inspectedChar) : null
 
   return (
-    <section className="stats-screen" aria-labelledby="stats-title">
+    <section ref={statsRef} className="stats-screen" aria-labelledby="stats-title">
       <div className="screen-header">
         <div>
           <h1 id="stats-title">Statistics</h1>
@@ -465,31 +525,106 @@ export function StatsScreen({
       </div>
 
       {allCompletedForScope.length === 0 ? (
-        <div className="chart-empty-state is-spaced">
-          <p>
-            No completed sessions yet. Finish one session or record your 3-sample
-            baseline to unlock speed trends, keyboard heatmaps, and pilot
-            progress tracking.
-          </p>
-          <div className="data-actions is-centered">
-            {onStartPractice !== undefined && (
-              <button
-                type="button"
-                className="primary-button"
-                onClick={onStartPractice}
-              >
-                Start practice
-              </button>
-            )}
-            {onOpenBaseline !== undefined && (
-              <button
-                type="button"
-                className="quiet-button"
-                onClick={onOpenBaseline}
-              >
-                Record baseline
-              </button>
-            )}
+        <div className="stats-empty-stack">
+          {pilotEvaluation !== null && pilotEvaluation.baseline !== null && activeProfile !== undefined && (
+            <section
+              className="pilot-eval-card"
+              aria-label="Recorded baseline"
+            >
+              <div className="pilot-eval-header">
+                <div>
+                  <h2>{activeProfile.label} baseline recorded</h2>
+                  <p className="summary-note">
+                    {pilotEvaluation.nextMilestone}
+                  </p>
+                </div>
+                <div className="pilot-eval-actions">
+                  <span className="pilot-status-text is-on-track">
+                    Ready to track
+                  </span>
+                  {onOpenBaseline !== undefined && (
+                    <button
+                      type="button"
+                      className="quiet-button"
+                      onClick={onOpenBaseline}
+                    >
+                      Retake baseline
+                    </button>
+                  )}
+                </div>
+              </div>
+              <div className="pilot-eval-grid">
+                <div className="pilot-eval-cell">
+                  <span className="metric-label">Baseline speed</span>
+                  <strong>{pilotEvaluation.baseline.netWPM.toFixed(1)} WPM</strong>
+                  <span className="pilot-eval-sub">
+                    Goal +{pilotEvaluation.targetWpmGainRange[0]}–
+                    {pilotEvaluation.targetWpmGainRange[1]} WPM
+                  </span>
+                </div>
+                <div className="pilot-eval-cell">
+                  <span className="metric-label">Baseline accuracy</span>
+                  <strong>
+                    {(pilotEvaluation.baseline.firstPassAccuracy * 100).toFixed(1)}%
+                  </strong>
+                  <span className="pilot-eval-sub">
+                    Goal ≥{Math.round(pilotEvaluation.targetAccuracy * 100)}%
+                  </span>
+                </div>
+                <div className="pilot-eval-cell">
+                  <span className="metric-label">Baseline rhythm</span>
+                  <strong>
+                    {pilotEvaluation.baseline.p90IkiMs !== null
+                      ? `p90 ${Math.round(pilotEvaluation.baseline.p90IkiMs)} ms`
+                      : '—'}
+                  </strong>
+                  <span className="pilot-eval-sub">
+                    {(pilotEvaluation.baseline.errorRate * 100).toFixed(2)}% error rate
+                  </span>
+                </div>
+                <div className="pilot-eval-cell">
+                  <span className="metric-label">Recorded</span>
+                  <strong>
+                    {formatDateShort(pilotEvaluation.baseline.recordedAt)}
+                  </strong>
+                  <span className="pilot-eval-sub">
+                    {pilotEvaluation.baseline.sampleChars} characters
+                  </span>
+                </div>
+              </div>
+            </section>
+          )}
+          <div className="chart-empty-state is-spaced">
+            <p>
+              No completed sessions yet. Finish one session
+              {pilotEvaluation?.baseline === null
+                ? ' or record your baseline'
+                : ''}{' '}
+              to unlock speed trends, keyboard heatmaps, and live progress
+              tracking.
+            </p>
+            <div className="data-actions is-centered">
+              {onStartPractice !== undefined && (
+                <button
+                  type="button"
+                  className="primary-button"
+                  onClick={onStartPractice}
+                >
+                  Start practice
+                </button>
+              )}
+              {onOpenBaseline !== undefined && (
+                <button
+                  type="button"
+                  className="quiet-button"
+                  onClick={onOpenBaseline}
+                >
+                  {pilotEvaluation?.baseline === null
+                    ? 'Record baseline'
+                    : 'Retake baseline'}
+                </button>
+              )}
+            </div>
           </div>
         </div>
       ) : (
@@ -550,7 +685,7 @@ export function StatsScreen({
               [
                 { id: 'overview', label: 'Overview' },
                 { id: 'keyboard', label: 'Keyboard & keys' },
-                { id: 'errors', label: 'Errors' },
+                { id: 'errors', label: `Errors (${errorReport.totalErrors})` },
                 { id: 'history', label: `History (${filteredSummaries.length})` },
               ] as const
             ).map((item) => (
@@ -641,7 +776,7 @@ export function StatsScreen({
                       <div className="pilot-eval-grid">
                         <div className="pilot-eval-cell">
                           <span className="metric-label">
-                            Rolling vs baseline WPM
+                            Speed vs baseline
                           </span>
                           <strong>
                             {pilotEvaluation.rollingWpm !== null
@@ -655,10 +790,23 @@ export function StatsScreen({
                               ? ` · ${pilotEvaluation.wpmDelta >= 0 ? '+' : ''}${pilotEvaluation.wpmDelta.toFixed(1)} WPM`
                               : ''}
                           </span>
+                          {pilotEvaluation.wpmGainProgressPct !== null && (
+                            <div
+                              className="finger-bar-track pilot-progress-track"
+                              title={`${pilotEvaluation.wpmGainProgressPct}% of +${pilotEvaluation.targetWpmGainRange[0]} WPM goal`}
+                            >
+                              <div
+                                className="finger-bar-fill"
+                                style={{
+                                  width: `${pilotEvaluation.wpmGainProgressPct}%`,
+                                }}
+                              />
+                            </div>
+                          )}
                         </div>
                         <div className="pilot-eval-cell">
                           <span className="metric-label">
-                            Rolling first-pass accuracy
+                            Accuracy vs baseline
                           </span>
                           <strong>
                             {pilotEvaluation.rollingAccuracy !== null
@@ -670,13 +818,46 @@ export function StatsScreen({
                             {(
                               pilotEvaluation.baseline.firstPassAccuracy * 100
                             ).toFixed(1)}
-                            % · Goal ≥
+                            %
+                            {pilotEvaluation.accuracyDeltaPct !== null
+                              ? ` · ${pilotEvaluation.accuracyDeltaPct >= 0 ? '+' : ''}${pilotEvaluation.accuracyDeltaPct.toFixed(1)}%`
+                              : ''}{' '}
+                            · Goal ≥
                             {Math.round(pilotEvaluation.targetAccuracy * 100)}%
                           </span>
+                          {pilotEvaluation.rollingAccuracy !== null && (
+                            <div className="finger-bar-track pilot-progress-track">
+                              <div
+                                className={`finger-bar-fill ${
+                                  pilotEvaluation.rollingAccuracy >=
+                                  pilotEvaluation.targetAccuracy
+                                    ? 'is-good'
+                                    : pilotEvaluation.rollingAccuracy >= 0.96
+                                      ? 'is-watch'
+                                      : 'is-weak'
+                                }`}
+                                style={{
+                                  width: `${Math.max(
+                                    6,
+                                    Math.min(
+                                      100,
+                                      ((Math.max(
+                                        0.85,
+                                        pilotEvaluation.rollingAccuracy,
+                                      ) -
+                                        0.85) /
+                                        0.15) *
+                                        100,
+                                    ),
+                                  )}%`,
+                                }}
+                              />
+                            </div>
+                          )}
                         </div>
                         <div className="pilot-eval-cell">
                           <span className="metric-label">
-                            Secondary rhythm &amp; repairs
+                            Rhythm &amp; repairs
                           </span>
                           <strong>
                             {pilotEvaluation.p90IkiMs !== null
@@ -684,14 +865,15 @@ export function StatsScreen({
                               : '—'}
                           </strong>
                           <span className="pilot-eval-sub">
+                            {pilotEvaluation.p90IkiDeltaMs !== null
+                              ? `${pilotEvaluation.p90IkiDeltaMs <= 0 ? '' : '+'}${Math.round(pilotEvaluation.p90IkiDeltaMs)} ms vs base`
+                              : 'No rhythm delta'}
+                            {' · '}
                             {pilotEvaluation.medianRepairLatencyMs !== null
                               ? `Fix ${Math.round(pilotEvaluation.medianRepairLatencyMs)} ms`
                               : 'Fix —'}
-                            {' · '}
-                            {pilotEvaluation.weakKeyCount} weak{' '}
-                            {pilotEvaluation.weakKeyCount === 1 ? 'key' : 'keys'}
-                            {pilotEvaluation.errorRate !== null
-                              ? ` · ${(pilotEvaluation.errorRate * 100).toFixed(2)}% err`
+                            {pilotEvaluation.repairLatencyDeltaMs !== null
+                              ? ` (${pilotEvaluation.repairLatencyDeltaMs <= 0 ? '' : '+'}${Math.round(pilotEvaluation.repairLatencyDeltaMs)} ms)`
                               : ''}
                           </span>
                         </div>
@@ -708,8 +890,24 @@ export function StatsScreen({
                               ? `${Math.round(pilotEvaluation.adherence * 100)}% adherence (${pilotEvaluation.activeDays}/${pilotEvaluation.expectedDays} days)`
                               : 'Adherence pending'}
                           </span>
+                          <div
+                            className="finger-bar-track pilot-progress-track"
+                            title={`${pilotEvaluation.sessionsProgressPct}% of ${pilotEvaluation.minSessionsRequired}-session evaluation gate`}
+                          >
+                            <div
+                              className="finger-bar-fill"
+                              style={{
+                                width: `${pilotEvaluation.sessionsProgressPct}%`,
+                              }}
+                            />
+                          </div>
                         </div>
                       </div>
+
+                      <p className="pilot-milestone-note">
+                        <strong>Next step:</strong>{' '}
+                        {pilotEvaluation.nextMilestone}
+                      </p>
 
                       {pilotEvaluation.inconclusiveReasons.length > 0 && (
                         <p className="pilot-inconclusive-note" role="status">
@@ -1090,22 +1288,91 @@ export function StatsScreen({
           )}
 
           {tab === 'errors' && (
-            <section className="stats-section" aria-label="Error analytics">
+            <section className="stats-section error-analytics-stack" aria-label="Error analytics">
+              <ErrorOverviewBanner
+                report={errorReport}
+                onStartRecommendedDrill={
+                  onStartDrill !== undefined
+                    ? (prescription) =>
+                        triggerDrill({
+                          focusKeys: prescription.focusKeys,
+                          bigrams: prescription.bigrams,
+                          targetWords: prescription.targetWords,
+                          label: prescription.label,
+                        })
+                    : undefined
+                }
+              />
+
               <div className="analytics-two-col">
-                <ErrorBreakdownCard breakdown={errorBreakdown} />
-                <SparseConfusionMatrixCard
-                  matrix={confusionMatrix}
-                  onDrillKeys={
+                <TopMissedKeysCard
+                  items={errorReport.topMissedKeys}
+                  onDrillKey={
                     onStartDrill !== undefined
-                      ? (keys) =>
+                      ? (key) =>
                           triggerDrill({
-                            focusKeys: keys,
-                            label: 'Mix-up drill',
+                            focusKeys: [key],
+                            label: `Drill "${formatKeyChar(key)}"`,
+                          })
+                      : undefined
+                  }
+                />
+                <TopMissedWordsCard
+                  items={errorReport.topMissedWords}
+                  onDrillWord={
+                    onStartDrill !== undefined
+                      ? (entry) =>
+                          triggerDrill({
+                            focusKeys: entry.missedChars,
+                            targetWords: [entry.word],
+                            label: `Word drill: ${entry.word}`,
+                          })
+                      : undefined
+                  }
+                  onDrillAllWords={
+                    onStartDrill !== undefined
+                      ? (entries) =>
+                          triggerDrill({
+                            focusKeys: [
+                              ...new Set(entries.flatMap((e) => e.missedChars)),
+                            ].slice(0, 3),
+                            targetWords: entries.map((e) => e.word),
+                            label: 'Missed words drill',
                           })
                       : undefined
                   }
                 />
               </div>
+
+              <div className="analytics-two-col">
+                <ErrorContextsCard
+                  items={errorReport.topErrorContexts}
+                  onDrillContext={
+                    onStartDrill !== undefined
+                      ? (entry) =>
+                          triggerDrill({
+                            focusKeys: [entry.expectedChar],
+                            bigrams: [entry.bigram],
+                            label: `Transition drill: ${entry.bigram}`,
+                          })
+                      : undefined
+                  }
+                />
+                <ErrorBreakdownCard breakdown={errorReport.breakdown} />
+              </div>
+
+              <SparseConfusionMatrixCard
+                matrix={errorReport.confusionMatrix}
+                onDrillKeys={
+                  onStartDrill !== undefined
+                    ? (keys) =>
+                        triggerDrill({
+                          focusKeys: keys,
+                          label: 'Mix-up drill',
+                        })
+                    : undefined
+                }
+              />
             </section>
           )}
 

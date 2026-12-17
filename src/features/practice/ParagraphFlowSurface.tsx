@@ -1,5 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import gsap from 'gsap'
 import { deadKeyLegendForCode, type Exercise, type SessionState } from '../../engine'
+import { MOTION_EASE, prefersReducedMotion } from '../../ui/motion'
 import type { WordRange } from './CodeEditorSurface'
 
 export interface ParagraphFlowSurfaceProps {
@@ -143,6 +145,10 @@ export function ParagraphFlowSurface({
   onFocusInput,
 }: ParagraphFlowSurfaceProps) {
   const innerRef = useRef<HTMLDivElement | null>(null)
+  const caretRef = useRef<HTMLSpanElement | null>(null)
+  const caretInitializedRef = useRef(false)
+  const caretQuickXRef = useRef<gsap.QuickToFunc | null>(null)
+  const caretQuickYRef = useRef<gsap.QuickToFunc | null>(null)
   const metricsRef = useRef<{ fontSize: number; lineHeight: number }>({
     fontSize: 26,
     lineHeight: 46,
@@ -229,6 +235,65 @@ export function ParagraphFlowSurface({
     })
   }, [activeWordIndex, resizeTick, state.phase, state.position, windowEnd])
 
+  // GSAP-driven smooth line scroll
+  useLayoutEffect(() => {
+    const inner = innerRef.current
+    if (inner === null) return
+    if (prefersReducedMotion()) {
+      gsap.set(inner, { y: -scrollY, force3D: true })
+    } else {
+      gsap.to(inner, {
+        y: -scrollY,
+        duration: 0.24,
+        ease: MOTION_EASE,
+        overwrite: 'auto',
+        force3D: true,
+      })
+    }
+  }, [scrollY])
+
+  // GSAP quickTo smooth caret glide (snaps on initial mount)
+  useLayoutEffect(() => {
+    const caretEl = caretRef.current
+    if (caretEl === null || caret === null) {
+      caretInitializedRef.current = false
+      caretQuickXRef.current = null
+      caretQuickYRef.current = null
+      return
+    }
+    if (!caretInitializedRef.current || prefersReducedMotion()) {
+      gsap.set(caretEl, { x: caret.x, y: caret.y, force3D: true })
+      caretInitializedRef.current = true
+      caretQuickXRef.current = gsap.quickTo(caretEl, 'x', {
+        duration: 0.085,
+        ease: MOTION_EASE,
+        force3D: true,
+      })
+      caretQuickYRef.current = gsap.quickTo(caretEl, 'y', {
+        duration: 0.11,
+        ease: MOTION_EASE,
+        force3D: true,
+      })
+      return
+    }
+    caretQuickXRef.current?.(caret.x)
+    caretQuickYRef.current?.(caret.y)
+  }, [caret])
+
+  // Clean fade-in on new exercise load
+  useLayoutEffect(() => {
+    const inner = innerRef.current
+    if (inner === null || prefersReducedMotion()) return
+    const ctx = gsap.context(() => {
+      gsap.fromTo(
+        inner,
+        { opacity: 0 },
+        { opacity: 1, duration: 0.28, ease: MOTION_EASE },
+      )
+    }, innerRef)
+    return () => ctx.revert()
+  }, [exercise.hash])
+
   const pendingDead = state.timing.pendingDeadKey
   const deadGlyph =
     pendingDead !== null ? deadKeyLegendForCode(pendingDead.code) : null
@@ -252,17 +317,14 @@ export function ParagraphFlowSurface({
           data-testid="practice-text"
           data-blocked-pulse={blockedPulse > 0 ? blockedPulse % 2 : undefined}
           aria-hidden="true"
-          style={{
-            transform: `translate3d(0, -${scrollY}px, 0)`,
-          }}
         >
           {caret !== null && (
             <span
+              ref={caretRef}
               className={`smooth-caret${caret.isError ? ' is-error-caret' : ''}${deadGlyph !== null ? ' has-dead-key' : ''}`}
               aria-hidden="true"
               style={{
                 height: `${caret.height}px`,
-                transform: `translate3d(${caret.x}px, ${caret.y}px, 0)`,
               }}
             >
               {deadGlyph !== null && (

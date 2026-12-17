@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import gsap from 'gsap'
 import {
+  buildErrorReport,
   buildSessionTimeline,
   classifyErrors,
   computeRhythmTelemetry,
@@ -18,10 +20,12 @@ import {
   ErrorBreakdownCard,
   SessionTimelineChart,
 } from '../stats/ErrorAnalysisCharts'
+import { MOTION_EASE, prefersReducedMotion } from '../../ui/motion'
 
 export interface TargetedDrillRequest {
   focusKeys: string[]
   bigrams?: string[]
+  targetWords?: string[]
   label: string
 }
 
@@ -90,10 +94,90 @@ export function CompletionSummary({
   onStartDrill,
 }: CompletionSummaryProps) {
   const primaryActionRef = useRef<HTMLButtonElement | null>(null)
+  const rootRef = useRef<HTMLElement | null>(null)
+  const wpmValueRef = useRef<HTMLElement | null>(null)
+  const accValueRef = useRef<HTMLElement | null>(null)
 
   useEffect(() => {
     primaryActionRef.current?.focus()
   }, [])
+
+  useLayoutEffect(() => {
+    const root = rootRef.current
+    if (root === null || prefersReducedMotion()) return
+    const ctx = gsap.context(() => {
+      gsap.from(
+        '.result-strip, .secondary-result-strip, .block-breakdown-strip, .potential-callout, .completion-analytics-stack, .summary-details-grid',
+        {
+          y: 10,
+          opacity: 0,
+          duration: 0.34,
+          stagger: 0.05,
+          ease: MOTION_EASE,
+          clearProps: 'transform,opacity',
+        },
+      )
+
+      const wpmEl = wpmValueRef.current
+      if (wpmEl !== null && Number.isFinite(metrics.netWPM)) {
+        const counter = { value: 0 }
+        gsap.to(counter, {
+          value: metrics.netWPM,
+          duration: 0.58,
+          ease: MOTION_EASE,
+          onUpdate: () => {
+            wpmEl.textContent = formatMetric(counter.value, 1)
+          },
+        })
+      }
+
+      const accEl = accValueRef.current
+      const accPct = metrics.firstPassAccuracy * 100
+      if (accEl !== null && Number.isFinite(accPct)) {
+        const counter = { value: 0 }
+        gsap.to(counter, {
+          value: accPct,
+          duration: 0.58,
+          ease: MOTION_EASE,
+          onUpdate: () => {
+            accEl.textContent = formatMetric(counter.value, 1)
+          },
+        })
+      }
+
+      const paceLine = root.querySelector<SVGGeometryElement>('.chart-wpm-line')
+      if (paceLine !== null && typeof paceLine.getTotalLength === 'function') {
+        const len = paceLine.getTotalLength()
+        if (len > 0) {
+          gsap.fromTo(
+            paceLine,
+            { strokeDasharray: len, strokeDashoffset: len },
+            {
+              strokeDashoffset: 0,
+              duration: 0.65,
+              delay: 0.12,
+              ease: MOTION_EASE,
+              clearProps: 'strokeDasharray,strokeDashoffset',
+            },
+          )
+        }
+      }
+
+      const bars = root.querySelectorAll('.rhythm-bar')
+      if (bars.length > 0) {
+        gsap.from(bars, {
+          scaleY: 0,
+          transformOrigin: 'bottom center',
+          duration: 0.32,
+          stagger: 0.012,
+          delay: 0.14,
+          ease: MOTION_EASE,
+          clearProps: 'transform',
+        })
+      }
+    }, rootRef)
+    return () => ctx.revert()
+  }, [metrics.firstPassAccuracy, metrics.netWPM])
 
   const wrongEvents = useMemo(
     () =>
@@ -115,6 +199,11 @@ export function CompletionSummary({
 
   const errorBreakdown = useMemo(
     () => classifyErrors(wrongEvents, target),
+    [target, wrongEvents],
+  )
+
+  const sessionErrorReport = useMemo(
+    () => buildErrorReport([{ target, errors: wrongEvents }], { limit: 6 }),
     [target, wrongEvents],
   )
 
@@ -222,7 +311,11 @@ export function CompletionSummary({
   )
 
   return (
-    <section className="completion" aria-labelledby="completion-title">
+    <section
+      ref={rootRef}
+      className="completion"
+      aria-labelledby="completion-title"
+    >
       <div className="completion-top-row">
         <div className="completion-heading">
           <h1 id="completion-title">Session complete</h1>
@@ -263,7 +356,7 @@ export function CompletionSummary({
       <div className="result-strip">
         <div>
           <span className="metric-label">Net speed</span>
-          <strong>{formatMetric(metrics.netWPM, 1)}</strong>
+          <strong ref={wpmValueRef}>{formatMetric(metrics.netWPM, 1)}</strong>
           <span className="metric-unit">WPM</span>
           {deltas.isPersonalBest ? (
             <span className="metric-delta is-positive">Personal best</span>
@@ -280,7 +373,9 @@ export function CompletionSummary({
         </div>
         <div>
           <span className="metric-label">First-pass accuracy</span>
-          <strong>{formatMetric(metrics.firstPassAccuracy * 100, 1)}</strong>
+          <strong ref={accValueRef}>
+            {formatMetric(metrics.firstPassAccuracy * 100, 1)}
+          </strong>
           <span className="metric-unit">%</span>
           {deltas.accDelta !== null && (
             <span
@@ -466,6 +561,19 @@ export function CompletionSummary({
                   </ul>
                 </>
               )}
+              {sessionErrorReport.topMissedWords.length > 0 && (
+                <>
+                  <h3>Missed words</h3>
+                  <ul className="summary-chip-list">
+                    {sessionErrorReport.topMissedWords.map((item) => (
+                      <li key={item.word}>
+                        <code>{item.word}</code>
+                        <span>{item.count}×</span>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
             </>
           )}
 
@@ -497,11 +605,18 @@ export function CompletionSummary({
                     onClick={() =>
                       onStartDrill({
                         focusKeys: topErrorKeys.slice(0, 3).map(([k]) => k),
-                        label: 'Missed keys drill',
+                        bigrams: sessionErrorReport.topErrorContexts
+                          .map((c) => c.bigram)
+                          .filter((b) => !b.includes(' '))
+                          .slice(0, 4),
+                        targetWords: sessionErrorReport.topMissedWords
+                          .map((w) => w.word)
+                          .slice(0, 6),
+                        label: 'Missed keys & words drill',
                       })
                     }
                   >
-                    Drill missed keys (2 min)
+                    Drill mistakes (2 min)
                   </button>
                 )}
                 {slowestPairs.length > 0 && (

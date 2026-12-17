@@ -59,6 +59,11 @@ export interface PilotEvaluation {
   rollingAccuracy: number | null
   targetAccuracy: number
   wpmDelta: number | null
+  accuracyDeltaPct: number | null
+  wpmGainProgressPct: number | null
+  sessionsProgressPct: number
+  baselineAgeDays: number | null
+  nextMilestone: string
   targetWpmGainRange: readonly [number, number]
   p90IkiMs: number | null
   p90IkiDeltaMs: number | null
@@ -298,6 +303,25 @@ export function evaluatePilotProgress(input: {
     input.baseline !== null && rollingWpm !== null
       ? rollingWpm - input.baseline.netWPM
       : null
+  const accuracyDeltaPct =
+    input.baseline !== null && rollingAccuracy !== null
+      ? (rollingAccuracy - input.baseline.firstPassAccuracy) * 100
+      : null
+  const wpmGainProgressPct =
+    wpmDelta !== null
+      ? Math.max(
+          0,
+          Math.min(100, Math.round((wpmDelta / PILOT_TARGET_WPM_GAIN_MIN) * 100)),
+        )
+      : null
+  const sessionsProgressPct = Math.min(
+    100,
+    Math.round((completed.length / PILOT_MIN_SESSIONS) * 100),
+  )
+  const baselineAgeDays =
+    input.baseline !== null && input.now >= input.baseline.recordedAt
+      ? Math.floor((input.now - input.baseline.recordedAt) / 86_400_000)
+      : null
   const p90IkiDeltaMs =
     input.baseline !== null &&
     input.baseline.p90IkiMs !== null &&
@@ -346,6 +370,29 @@ export function evaluatePilotProgress(input: {
     statusLabel = 'Below hypothesis target'
   }
 
+  let nextMilestone: string
+  if (input.baseline === null) {
+    nextMilestone =
+      'Record a short baseline sample to start tracking speed and accuracy gains.'
+  } else if (completed.length === 0) {
+    nextMilestone =
+      'Complete your first practice session to compare against your baseline.'
+  } else if (completed.length < PILOT_MIN_SESSIONS) {
+    const remaining = PILOT_MIN_SESSIONS - completed.length
+    nextMilestone = `Complete ${remaining} more ${remaining === 1 ? 'session' : 'sessions'} to reach the ${PILOT_MIN_SESSIONS}-session evaluation gate.`
+  } else if (adherence === null || adherence < PILOT_MIN_ADHERENCE) {
+    nextMilestone = `Practice on regular days to lift adherence above ${Math.round(PILOT_MIN_ADHERENCE * 100)}%.`
+  } else if (rollingAccuracy !== null && rollingAccuracy < targetAccuracy) {
+    const gap = ((targetAccuracy - rollingAccuracy) * 100).toFixed(1)
+    nextMilestone = `Raise rolling first-pass accuracy by ${gap}% to hold ≥${Math.round(targetAccuracy * 100)}%.`
+  } else if (wpmDelta !== null && wpmDelta < PILOT_TARGET_WPM_GAIN_MIN) {
+    const gap = (PILOT_TARGET_WPM_GAIN_MIN - wpmDelta).toFixed(1)
+    nextMilestone = `Build +${gap} more WPM over baseline while holding ≥${Math.round(targetAccuracy * 100)}% accuracy.`
+  } else {
+    nextMilestone =
+      'Target reached — keep practicing steadily to lock in your speed and accuracy.'
+  }
+
   return {
     profileId: input.profileId,
     status,
@@ -362,6 +409,11 @@ export function evaluatePilotProgress(input: {
     rollingAccuracy,
     targetAccuracy,
     wpmDelta,
+    accuracyDeltaPct,
+    wpmGainProgressPct,
+    sessionsProgressPct,
+    baselineAgeDays,
+    nextMilestone,
     targetWpmGainRange: [PILOT_TARGET_WPM_GAIN_MIN, PILOT_TARGET_WPM_GAIN_MAX],
     p90IkiMs,
     p90IkiDeltaMs,

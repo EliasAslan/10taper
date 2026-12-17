@@ -1,5 +1,7 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
+import gsap from 'gsap'
 import type { CoachNarrative, CoachNarrativeEntry } from '../../engine'
+import { MOTION_EASE, prefersReducedMotion } from '../../ui/motion'
 
 export interface CoachDrawerProps {
   narrative: CoachNarrative
@@ -17,6 +19,35 @@ const BADGE_LABELS: Record<CoachNarrativeEntry['kind'], string> = {
 
 export function CoachDrawer({ narrative, onClose }: CoachDrawerProps) {
   const closeRef = useRef<HTMLButtonElement | null>(null)
+  const drawerRef = useRef<HTMLElement | null>(null)
+
+  useLayoutEffect(() => {
+    const el = drawerRef.current
+    if (el === null || prefersReducedMotion()) return
+    const ctx = gsap.context(() => {
+      gsap.fromTo(
+        el,
+        { y: -8, opacity: 0 },
+        {
+          y: 0,
+          opacity: 1,
+          duration: 0.24,
+          ease: MOTION_EASE,
+          clearProps: 'transform,opacity',
+        },
+      )
+      gsap.from('.coach-log-item', {
+        y: 6,
+        opacity: 0,
+        duration: 0.24,
+        stagger: 0.04,
+        delay: 0.05,
+        ease: MOTION_EASE,
+        clearProps: 'transform,opacity',
+      })
+    }, drawerRef)
+    return () => ctx.revert()
+  }, [])
 
   useEffect(() => {
     closeRef.current?.focus()
@@ -33,6 +64,7 @@ export function CoachDrawer({ narrative, onClose }: CoachDrawerProps) {
 
   return (
     <aside
+      ref={drawerRef}
       className="coach-drawer"
       aria-label="Session plan reasoning"
       role="region"

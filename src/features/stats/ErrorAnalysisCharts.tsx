@@ -5,6 +5,11 @@ import {
   type CoachNarrativeEntry,
   type ErrorBreakdown,
   type ErrorCategory,
+  type ErrorContextEntry,
+  type ErrorDrillPrescription,
+  type ErrorReport,
+  type MissedKeyEntry,
+  type MissedWordEntry,
   type SessionTimeline,
   type SparseConfusionMatrix,
 } from '../../engine'
@@ -433,6 +438,248 @@ export function CoachDecisionLogCard({
           </li>
         ))}
       </ul>
+    </div>
+  )
+}
+
+export function ErrorOverviewBanner({
+  report,
+  onStartRecommendedDrill,
+}: {
+  report: ErrorReport
+  onStartRecommendedDrill?: (prescription: ErrorDrillPrescription) => void
+}) {
+  return (
+    <section className="error-overview-banner" aria-label="Error summary">
+      <div className="error-overview-top">
+        <div className="error-overview-stats">
+          <div>
+            <span className="metric-label">Total mistakes</span>
+            <strong>{report.totalErrors.toLocaleString()}</strong>
+            <span className="metric-unit">
+              {report.avgErrorsPerSession.toFixed(1)} avg / session
+            </span>
+          </div>
+          <div>
+            <span className="metric-label">Clean sessions</span>
+            <strong>
+              {report.cleanSessions} / {report.totalSessions}
+            </strong>
+            <span className="metric-unit">zero-error runs</span>
+          </div>
+          <div>
+            <span className="metric-label">Top pattern</span>
+            <strong>
+              {report.dominantCategory !== null
+                ? CATEGORY_LABELS[report.dominantCategory]
+                : 'None'}
+            </strong>
+            <span className="metric-unit">
+              {report.dominantCategory !== null && report.totalErrors > 0
+                ? `${Math.round((report.breakdown.counts[report.dominantCategory] / report.totalErrors) * 100)}% of mistakes`
+                : 'No mistakes recorded'}
+            </span>
+          </div>
+        </div>
+        {report.recommendedDrill !== null &&
+          onStartRecommendedDrill !== undefined && (
+            <button
+              type="button"
+              className="primary-button"
+              onClick={() => onStartRecommendedDrill(report.recommendedDrill!)}
+            >
+              Train top mistakes (2 min)
+            </button>
+          )}
+      </div>
+      {report.coachingTip !== null && (
+        <p className="error-coaching-tip">
+          <strong>Focus cue:</strong> {report.coachingTip}
+        </p>
+      )}
+    </section>
+  )
+}
+
+export function TopMissedKeysCard({
+  items,
+  onDrillKey,
+}: {
+  items: readonly MissedKeyEntry[]
+  onDrillKey?: (key: string) => void
+}) {
+  const maxCount = items[0]?.count ?? 1
+
+  return (
+    <div className="analytics-chart-card">
+      <div className="chart-header">
+        <div>
+          <h3>Most missed keys</h3>
+          <p className="chart-subtitle">
+            Characters that caused the most mistakes and what you typed instead
+          </p>
+        </div>
+      </div>
+
+      {items.length === 0 ? (
+        <div className="chart-empty-state">
+          <p>No missed keys in this range</p>
+        </div>
+      ) : (
+        <div className="error-ranked-list">
+          {items.map((item) => {
+            const pct = Math.max(6, Math.round((item.count / maxCount) * 100))
+            const isWhitespaceKey =
+              item.expected === ' ' || item.expected === '\n'
+            return (
+              <div className="error-ranked-row" key={item.expected}>
+                <kbd className="keycap">{formatKey(item.expected)}</kbd>
+                <div className="error-ranked-main">
+                  <div className="error-ranked-meta">
+                    <span className="error-slip-meta">
+                      {item.topSubstitution !== null
+                        ? `Typed ${formatKey(item.topSubstitution.actual)} (${item.topSubstitution.count}×)`
+                        : CATEGORY_LABELS[item.category]}
+                    </span>
+                    <span className="error-count-label">
+                      {item.count}× · {item.sharePct.toFixed(0)}%
+                    </span>
+                  </div>
+                  <div className="finger-bar-track">
+                    <div
+                      className="finger-bar-fill is-weak"
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                </div>
+                {onDrillKey !== undefined && !isWhitespaceKey && (
+                  <button
+                    type="button"
+                    className="inline-drill-btn"
+                    onClick={() => onDrillKey(item.expected)}
+                  >
+                    Drill
+                  </button>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function TopMissedWordsCard({
+  items,
+  onDrillWord,
+  onDrillAllWords,
+}: {
+  items: readonly MissedWordEntry[]
+  onDrillWord?: (entry: MissedWordEntry) => void
+  onDrillAllWords?: (entries: readonly MissedWordEntry[]) => void
+}) {
+  return (
+    <div className="analytics-chart-card">
+      <div className="chart-header">
+        <div>
+          <h3>Most missed words</h3>
+          <p className="chart-subtitle">
+            Words and tokens where mistakes happen repeatedly
+          </p>
+        </div>
+        {items.length > 0 && onDrillAllWords !== undefined && (
+          <button
+            type="button"
+            className="inline-drill-btn"
+            onClick={() => onDrillAllWords(items.slice(0, 6))}
+          >
+            Drill words
+          </button>
+        )}
+      </div>
+
+      {items.length === 0 ? (
+        <div className="chart-empty-state">
+          <p>No missed words in this range</p>
+        </div>
+      ) : (
+        <ul className="confusion-ranked-list">
+          {items.map((item) => (
+            <li key={item.word}>
+              <code className="missed-word-token">{item.word}</code>
+              {item.topSlip !== null && (
+                <span className="confusion-cat-tag">
+                  {formatKey(item.topSlip.expected)} →{' '}
+                  {formatKey(item.topSlip.actual)}
+                </span>
+              )}
+              <strong>{item.count}×</strong>
+              {onDrillWord !== undefined && (
+                <button
+                  type="button"
+                  className="inline-drill-btn"
+                  onClick={() => onDrillWord(item)}
+                >
+                  Drill
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+export function ErrorContextsCard({
+  items,
+  onDrillContext,
+}: {
+  items: readonly ErrorContextEntry[]
+  onDrillContext?: (entry: ErrorContextEntry) => void
+}) {
+  return (
+    <div className="analytics-chart-card">
+      <div className="chart-header">
+        <div>
+          <h3>Tricky letter transitions</h3>
+          <p className="chart-subtitle">
+            Exact 2-character sequences where slips happen most
+          </p>
+        </div>
+      </div>
+
+      {items.length === 0 ? (
+        <div className="chart-empty-state">
+          <p>No recurring transitions in this range</p>
+        </div>
+      ) : (
+        <ul className="confusion-ranked-list">
+          {items.map((item) => (
+            <li key={item.bigram}>
+              <span className="mono-token">
+                {formatKey(item.prevChar)}
+                {formatKey(item.expectedChar)}
+              </span>
+              <span className="confusion-cat-tag">
+                typed <code>{formatKey(item.topActual)}</code> for{' '}
+                <code>{formatKey(item.expectedChar)}</code>
+              </span>
+              <strong>{item.count}×</strong>
+              {onDrillContext !== undefined && !item.bigram.includes(' ') && (
+                <button
+                  type="button"
+                  className="inline-drill-btn"
+                  onClick={() => onDrillContext(item)}
+                >
+                  Drill
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   )
 }
