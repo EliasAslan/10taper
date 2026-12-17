@@ -1,8 +1,10 @@
 // Bump on every release that changes caching behaviour.
-const CACHE_VERSION = 'v3'
+const CACHE_VERSION = 'v4'
 const SHELL_CACHE = `10finger-shell-${CACHE_VERSION}`
 const ASSET_CACHE = `10finger-assets-${CACHE_VERSION}`
-const SHELL_URLS = ['/', '/index.html', '/manifest.webmanifest', '/favicon.svg']
+// Base path the app is served from (e.g. '/' locally, '/10taper/' on GitHub Pages).
+const BASE = new URL(self.registration.scope).pathname
+const SHELL_URLS = [BASE, `${BASE}index.html`, `${BASE}manifest.webmanifest`, `${BASE}favicon.svg`]
 const MAX_ASSET_ENTRIES = 80
 
 /** Precache the shell plus every hashed asset index.html references. */
@@ -10,10 +12,10 @@ async function precache() {
   const shell = await caches.open(SHELL_CACHE)
   await shell.addAll(SHELL_URLS)
   try {
-    const response = await fetch('/index.html', { cache: 'no-store' })
+    const response = await fetch(`${BASE}index.html`, { cache: 'no-store' })
     const html = await response.text()
     const assets = new Set()
-    for (const match of html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)) {
+    for (const match of html.matchAll(/(?:src|href)="([^"]*\/assets\/[^"]+)"/g)) {
       assets.add(match[1])
     }
     if (assets.size > 0) {
@@ -67,14 +69,14 @@ self.addEventListener('fetch', (event) => {
           if (response.ok) {
             const copy = response.clone()
             event.waitUntil(
-              caches.open(SHELL_CACHE).then((cache) => cache.put('/index.html', copy)),
+              caches.open(SHELL_CACHE).then((cache) => cache.put(`${BASE}index.html`, copy)),
             )
           }
           return response
         } catch {
           return (
-            (await caches.match('/index.html')) ??
-            (await caches.match('/')) ??
+            (await caches.match(`${BASE}index.html`)) ??
+            (await caches.match(BASE)) ??
             new Response('Offline', { status: 503, statusText: 'Offline' })
           )
         }
@@ -84,7 +86,7 @@ self.addEventListener('fetch', (event) => {
   }
 
   // Hashed assets are immutable: cache-first.
-  if (url.pathname.startsWith('/assets/')) {
+  if (url.pathname.startsWith(`${BASE}assets/`)) {
     event.respondWith(
       (async () => {
         const cached = await caches.match(request)
