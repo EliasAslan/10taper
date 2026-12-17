@@ -215,7 +215,7 @@ export function ParagraphFlowSurface({
     }
     const wordEl = target.closest<HTMLElement>('.paragraph-word')
     const rel = getOffsetRelativeTo(target, inner)
-    const caretHeight = Math.round(metricsRef.current.fontSize * 1.18)
+    const caretHeight = Math.round(metricsRef.current.fontSize * 1.24)
     const caretX = rel.x + (wrongTarget !== null ? target.offsetWidth : 0)
     const wordTop = wordEl !== null ? wordEl.offsetTop : rel.y
     const wordHeight =

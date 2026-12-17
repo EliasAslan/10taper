@@ -439,7 +439,7 @@ export function CompletionSummary({
         <section className="summary-panel" aria-label="Errors and slow transitions">
           <h2>Mistakes and slow transitions</h2>
           {topErrorKeys.length === 0 ? (
-            <p className="summary-empty">Clean session — zero errors.</p>
+            <p className="summary-empty">Clean session — zero errors</p>
           ) : (
             <>
               <ul className="summary-chip-list">
@@ -566,7 +566,7 @@ export function CompletionSummary({
       <div className="completion-footer">
         {saveStatus === 'saving' && <p role="status">Saving…</p>}
         {saveStatus === 'saved' && (
-          <p role="status">Session saved on this device.</p>
+          <p role="status">Session saved on this device</p>
         )}
         {saveStatus === 'failed' && (
           <div className="save-failure" role="alert">

@@ -1780,7 +1780,7 @@ function PracticeExperience() {
                   <span className="welcome-kicker-sep" aria-hidden="true">·</span>
                   <span>Local-first</span>
                 </p>
-                <h1>Type what you see.</h1>
+                <h1>Type what you see</h1>
                 <p className="welcome-lead">
                   Mistakes remain in the passage until you clear them with
                   Backspace, training clean motor memory before speed.
@@ -1971,17 +1971,17 @@ function PracticeExperience() {
                     >
                       <button
                         type="button"
-                        className={`pill-button${(activeSettings?.flowMode ?? 'tape') === 'tape' ? ' is-selected' : ''}`}
-                        onClick={() => patchSettings({ flowMode: 'tape' })}
-                      >
-                        Word tape
-                      </button>
-                      <button
-                        type="button"
-                        className={`pill-button${(activeSettings?.flowMode ?? 'tape') === 'paragraph' ? ' is-selected' : ''}`}
+                        className={`pill-button${(activeSettings?.flowMode ?? 'paragraph') === 'paragraph' ? ' is-selected' : ''}`}
                         onClick={() => patchSettings({ flowMode: 'paragraph' })}
                       >
                         3-line flow
+                      </button>
+                      <button
+                        type="button"
+                        className={`pill-button${(activeSettings?.flowMode ?? 'paragraph') === 'tape' ? ' is-selected' : ''}`}
+                        onClick={() => patchSettings({ flowMode: 'tape' })}
+                      >
+                        Word tape
                       </button>
                     </div>
                   </div>
@@ -2053,7 +2053,7 @@ function PracticeExperience() {
             )}
 
             <p className="privacy-note">
-              <span>Your session history stays on this device.</span>
+              <span>Stored locally on this device</span>
               <span>German, English, Java, JavaScript, TypeScript &amp; HTML/CSS</span>
             </p>
           </section>
@@ -2326,7 +2326,7 @@ function PracticeExperience() {
                 stopInput()
               }}
             >
-              Pause <span className="shortcut-hint">Esc</span>
+              Pause <kbd className="keycap keycap-inline">Esc</kbd>
             </button>
           </div>
           <button
@@ -2563,7 +2563,7 @@ function PracticeExperience() {
               blockedPulse={blockedPulse}
               onFocusInput={focusTypingInput}
             />
-          ) : (activeSettings.flowMode ?? 'tape') === 'paragraph' ? (
+          ) : (activeSettings.flowMode ?? 'paragraph') === 'paragraph' ? (
             <ParagraphFlowSurface
               exercise={practice.exercise}
               state={practice.state}
@@ -2893,7 +2893,7 @@ function PracticeExperience() {
                     type="button"
                     onClick={continueNextBlock}
                   >
-                    Continue <span className="shortcut-hint">Enter</span>
+                    Continue <kbd className="keycap keycap-inline">Enter</kbd>
                   </button>
                 </div>
               </section>
@@ -2936,7 +2936,7 @@ function PracticeExperience() {
                       type="button"
                       onClick={resumePractice}
                     >
-                      Resume practice <span className="shortcut-hint">Esc</span>
+                      Resume practice <kbd className="keycap keycap-inline">Esc</kbd>
                     </button>
                   </div>
                 </div>

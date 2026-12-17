@@ -173,7 +173,7 @@ export function OnboardingScreen({
       ...current,
       [profileId]: record,
     }))
-    setBaselineSaveNote('Saved locally as baseline.')
+    setBaselineSaveNote('Saved locally as baseline')
     void onSaveBaselineRef.current?.(record)
   }, [baselineState])
 
@@ -340,7 +340,7 @@ export function OnboardingScreen({
       {layoutWarning !== null && (
         <div className="notice error-notice layout-mismatch-notice" role="alert">
           <div>
-            <strong>OS keyboard layout mismatch detected.</strong>{' '}
+            <strong>OS keyboard layout mismatch detected</strong>{' '}
             <span>{layoutWarning.message}</span>
           </div>
           <button

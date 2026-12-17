@@ -24,6 +24,7 @@ import {
   setSoundSettings,
 } from '../practice/sound'
 import { SelectField } from '../../ui/SelectField'
+import { CHANGELOG } from '../../content/changelog'
 
 export interface SettingsScreenProps {
   settings: AppSettings
@@ -70,26 +71,26 @@ const PALETTE_SWATCHES: ReadonlyArray<{
   {
     id: 'graphite',
     label: 'Graphite',
-    dark: ['#111315', '#171a1d', '#9ec2a5'],
-    light: ['#f4f3ee', '#eae8e1', '#265c3b'],
+    dark: ['#141415', '#19191b', '#8ec9a3'],
+    light: ['#f7f6f2', '#efede7', '#225c3a'],
   },
   {
     id: 'serika',
     label: 'Serika',
-    dark: ['#232528', '#2b2e32', '#e2b714'],
-    light: ['#f4f3ee', '#eae8e1', '#8a6800'],
+    dark: ['#1c1d1f', '#232528', '#e2b714'],
+    light: ['#f7f6f2', '#efede7', '#8c6700'],
   },
   {
     id: 'nord',
     label: 'Nord',
-    dark: ['#242933', '#2e3440', '#88c0d0'],
-    light: ['#f2f4f8', '#e6eaf0', '#245f75'],
+    dark: ['#1d222b', '#242a35', '#88c0d0'],
+    light: ['#f5f7fa', '#eceff4', '#215e74'],
   },
   {
     id: 'midnight',
     label: 'Midnight',
-    dark: ['#000000', '#0d0f13', '#7aa2f7'],
-    light: ['#f5f6f9', '#eaecf2', '#244c9e'],
+    dark: ['#0b0d14', '#11141c', '#7da6f8'],
+    light: ['#f5f7fb', '#eceff6', '#234ca1'],
   },
 ]
 
@@ -310,6 +311,9 @@ export function SettingsScreen({
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [pendingImportFile, setPendingImportFile] = useState<File | null>(null)
   const [showDiagnostics, setShowDiagnostics] = useState(false)
+  const [section, setSection] = useState<'preferences' | 'changelog'>(
+    'preferences',
+  )
   const [busy, setBusy] = useState(false)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
 
@@ -449,12 +453,76 @@ export function SettingsScreen({
     <section className="settings-screen" aria-labelledby="settings-title">
       <div className="screen-header">
         <div>
-          <h1 id="settings-title">Settings</h1>
+          <h1 id="settings-title">
+            {section === 'changelog' ? 'Changelog' : 'Settings'}
+          </h1>
           <p className="screen-subtitle">
-            Display, sound, speed goals, keyboard check, and local backups.
+            {section === 'changelog'
+              ? 'Recorded design, typing, and engineering updates in this workspace'
+              : 'Display, sound, speed goals, keyboard check, and local backups'}
           </p>
         </div>
+        <div className="screen-header-controls">
+          <div
+            className="segmented-pills"
+            role="group"
+            aria-label="Settings sections"
+          >
+            <button
+              type="button"
+              aria-pressed={section === 'preferences'}
+              className={`pill-button${section === 'preferences' ? ' is-selected' : ''}`}
+              onClick={() => setSection('preferences')}
+            >
+              Preferences
+            </button>
+            <button
+              type="button"
+              aria-pressed={section === 'changelog'}
+              className={`pill-button${section === 'changelog' ? ' is-selected' : ''}`}
+              onClick={() => setSection('changelog')}
+            >
+              Changelog ({CHANGELOG.length})
+            </button>
+          </div>
+        </div>
       </div>
+
+      {section === 'changelog' ? (
+        <div className="changelog-list" aria-label="Recorded changes">
+          {CHANGELOG.map((entry) => (
+            <article className="changelog-entry" key={entry.id}>
+              <header className="changelog-entry-header">
+                <div>
+                  <h2>{entry.title}</h2>
+                  <p className="changelog-summary">{entry.summary}</p>
+                </div>
+                <time className="changelog-date" dateTime={entry.date}>
+                  {entry.date}
+                </time>
+              </header>
+              <ul className="changelog-items">
+                {entry.changes.map((item, index) => (
+                  <li className="changelog-item" key={`${entry.id}-${index}`}>
+                    <span className="changelog-area">{item.area}</span>
+                    <div className="changelog-detail">
+                      <p>{item.description}</p>
+                      {item.files !== undefined && item.files.length > 0 && (
+                        <div className="changelog-files">
+                          {item.files.map((file) => (
+                            <code key={file}>{file}</code>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </article>
+          ))}
+        </div>
+      ) : (
+        <>
 
       {statusMessage !== null && (
         <p className="notice status-notice" role="status">
@@ -983,6 +1051,8 @@ export function SettingsScreen({
           </div>
         </section>
       </div>
+        </>
+      )}
     </section>
   )
 }

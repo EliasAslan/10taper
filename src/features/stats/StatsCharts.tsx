@@ -256,7 +256,7 @@ export function SpeedAccuracyTrendChart({
                 {hovered.metrics.errors === 1 ? 'error' : 'errors'}
               </span>
             ) : (
-              <span>Select or hover a point for session details.</span>
+              <span>Select or hover a point for session details</span>
             )}
           </div>
         </>
@@ -345,7 +345,7 @@ export function FingerBreakdownChart({ keys }: { keys: readonly KeyStats[] }) {
 
       {!hasData ? (
         <div className="chart-empty-state">
-          <p>Complete a session to see accuracy by finger.</p>
+          <p>Complete a session to see accuracy by finger</p>
         </div>
       ) : (
         <div className="finger-bars">

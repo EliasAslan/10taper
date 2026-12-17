@@ -93,7 +93,7 @@ export function SessionTimelineChart({
 
       {validChunks.length < 2 ? (
         <div className="chart-empty-state">
-          <p>Too short to plot a timeline.</p>
+          <p>Too short to plot a timeline</p>
         </div>
       ) : (
         <>
@@ -252,7 +252,7 @@ export function ErrorBreakdownCard({ breakdown }: { breakdown: ErrorBreakdown })
 
       {breakdown.total === 0 ? (
         <div className="chart-empty-state">
-          <p>No errors recorded.</p>
+          <p>No errors recorded</p>
         </div>
       ) : (
         <div className="finger-bars">

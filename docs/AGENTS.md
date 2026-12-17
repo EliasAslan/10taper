@@ -81,7 +81,8 @@ A task is done only when:
 4. tests pass;
 5. `npm run build` passes;
 6. docs are updated if a decision changed;
-7. no unrelated refactor is mixed in.
+7. user-visible, design, or behavior changes are recorded in `src/content/changelog.ts` (see §12);
+8. no unrelated refactor is mixed in.
 
 ## 8. Documentation map
 
@@ -126,3 +127,11 @@ If a decision materially affects architecture, stop and ask before implementing.
 - Do not claim to measure which finger was used.
 - Do not hide errors or retroactively improve accuracy.
 - Do not add a feature because it is easy; add it because it improves training quality.
+
+## 12. Changelog requirement (Settings → Changelog)
+
+Every agent must record its changes in `src/content/changelog.ts` so they appear on the **Settings → Changelog** page in the app:
+
+- Prepend a new `ChangelogEntry` to `CHANGELOG` in `src/content/changelog.ts` for any user-visible, UI/design, settings, or behavior change.
+- Include `id`, ISO `date` (`YYYY-MM-DD`), concise `title`, plain-language `summary`, and concrete `changes` items (`area`, `description`, and `files`).
+- Keep descriptions factual and specific; do not leave stale or undocumented UI changes.
