@@ -2164,6 +2164,18 @@ function PracticeExperience() {
   const runProfile =
     practiceProfiles.find((profile) => profile.id === practice.plan.profileId) ??
     activeProfile
+  // The elapsed-time display and block pace use active typing time.
+  const lastEventAt = practice.state.lastEventAt
+  const liveTail =
+    running && lastEventAt !== null
+      ? Math.min(
+          practice.state.pauseThresholdMs,
+          Math.max(0, clock - lastEventAt),
+        )
+      : 0
+  const elapsedMs =
+    practice.state.startedAt === null ? 0 : practice.state.activeMs + liveTail
+
   // Keep the live "Net pace" definition identical to the saved net WPM:
   // completed units divided by wall-clock time, including pauses.
   const liveWpm = computeLiveNetWpm(practice.state, clock, running)
