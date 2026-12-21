@@ -1098,7 +1098,12 @@ function PracticeExperience() {
         focusKeys: request.focusKeys,
         bigrams: request.bigrams,
         targetWords: request.targetWords,
-        targetWpm: profile.targetWpm,
+        targetWpm: currentAdaptiveTargetWpm(
+          snapshot.sessions,
+          profile.id,
+          profile.targetWpm,
+        ),
+        configuredTargetWpm: profile.targetWpm,
         minutes: 2,
         now,
         seed,
