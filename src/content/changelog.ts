@@ -24,6 +24,79 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    id: '2026-12-21-arcade-drills-completion-flow',
+    version: 'v0.7',
+    date: '2026-12-21',
+    title: 'More focused drills and a safer finish',
+    summary:
+      'Targeted drills now feel like their own practice mode, the main typing flow stays uninterrupted, and completion results remain on screen until you choose to continue.',
+    changes: [
+      {
+        area: 'Typing',
+        title: 'Targeted drills take the spotlight',
+        description:
+          'Mistake-based drills now have a clear arcade-style identity and their own focused header, while the regular session keeps its quieter continuous layout.',
+        files: [
+          'src/features/practice/PracticeExperience.tsx',
+          'src/features/practice/practice-ui.css',
+        ],
+      },
+      {
+        area: 'Typing',
+        title: 'Protected completion screen',
+        description:
+          'The typing input is stopped as soon as the final character lands. Enter is held for four seconds so an extra keystroke cannot skip your results; the visible buttons still work immediately.',
+        files: [
+          'src/features/practice/PracticeExperience.tsx',
+          'src/features/practice/CompletionSummary.tsx',
+        ],
+      },
+    ],
+  },
+  {
+    id: '2026-12-21-adaptive-practice-engine',
+    version: 'v0.6',
+    date: '2026-12-21',
+    title: 'Sessions adapt to what you actually struggle with',
+    summary:
+      'Practice now uses repeated evidence from your recent sessions to choose difficult keys, transitions, words, and code tokens, while adjusting pace gradually.',
+    changes: [
+      {
+        area: 'Engine',
+        title: 'Adaptive word and code-token focus',
+        description:
+          'Repeated first-pass errors and unusually slow transitions influence upcoming content. The planner favors recurring weaknesses instead of reacting to one isolated mistake.',
+        files: [
+          'src/engine/planner.ts',
+          'src/engine/generator.ts',
+          'src/engine/blocks.ts',
+        ],
+      },
+      {
+        area: 'Engine',
+        title: 'Gradual pace progression',
+        description:
+          'The target pace rises after consistent accurate sessions and eases back after repeated accuracy drops, while preserving the configured profile target.',
+        files: [
+          'src/engine/planner.ts',
+          'src/features/practice/PracticeExperience.tsx',
+        ],
+      },
+      {
+        area: 'Analytics',
+        title: 'Clearer adaptive coaching',
+        description:
+          'Completion and coaching now explain word, token, and pace priorities for the next session.',
+        files: [
+          'src/engine/analysis.ts',
+          'src/features/practice/CompletionSummary.tsx',
+          'src/features/practice/CoachDrawer.tsx',
+          'src/features/stats/ErrorAnalysisCharts.tsx',
+        ],
+      },
+    ],
+  },
+  {
     id: '2026-12-17-baseline-tracker-upgrade',
     version: 'v0.5',
     date: '2026-12-17',
