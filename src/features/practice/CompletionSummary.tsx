@@ -277,6 +277,9 @@ export function CompletionSummary({
   const nextWordTargets = [...new Set(
     nextPlan?.blocks.flatMap((block) => block.targetWords ?? []) ?? [],
   )]
+  const nextCodeTargets = [...new Set(
+    nextPlan?.blocks.flatMap((block) => block.targetTerms ?? []) ?? [],
+  )]
   const retiredKeys = [...previousFocusSet].filter(
     (key) => !nextFocusSet.has(key),
   )
@@ -659,6 +662,11 @@ export function CompletionSummary({
           {nextWordTargets.length > 0 && (
             <p className="summary-note">
               <strong>Words to revisit:</strong> {nextWordTargets.join(' · ')}
+            </p>
+          )}
+          {nextCodeTargets.length > 0 && (
+            <p className="summary-note">
+              <strong>Code tokens to revisit:</strong> {nextCodeTargets.join(' · ')}
             </p>
           )}
           {nextPlan !== null && nextPlan.bigrams.length > 0 && (
