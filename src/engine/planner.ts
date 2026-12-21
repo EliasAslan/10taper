@@ -460,6 +460,7 @@ export interface TargetedDrillInput {
   bigrams?: readonly string[]
   targetWords?: readonly string[]
   targetWpm?: number
+  configuredTargetWpm?: number
   minutes?: number
   now: number
   seed: number
@@ -528,6 +529,6 @@ export function planTargetedDrill(input: TargetedDrillInput): SessionPlan {
     reviewKeys: [],
     bigrams: validBigrams,
     notes: ['Interleaved targeted micro-drill.'],
-    configuredTargetWpm: targetWpm,
+    configuredTargetWpm: input.configuredTargetWpm ?? input.targetWpm ?? defaultTargetWpm(input.kind),
   }
 }
