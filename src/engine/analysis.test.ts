@@ -231,6 +231,8 @@ describe('engine analysis', () => {
     expect(report.topMissedKeys[0]).toMatchObject({
       expected: 'r',
       count: 2,
+      opportunities: 3,
+      errorsPer100: expect.closeTo(66.666, 2),
       topSubstitution: { actual: 'e', count: 2 },
     })
     expect(report.topMissedWords[0]).toMatchObject({
@@ -244,6 +246,8 @@ describe('engine analysis', () => {
       prevChar: 'h',
       expectedChar: 'r',
       count: 2,
+      opportunities: 2,
+      errorsPer100: 100,
       topActual: 'e',
     })
     expect(report.recommendedDrill).not.toBeNull()
