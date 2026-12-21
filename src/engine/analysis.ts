@@ -669,6 +669,8 @@ export interface ErrorDrillPrescription {
 
 export interface ErrorReport {
   totalErrors: number
+  totalCharacters: number
+  errorsPer100Chars: number
   totalSessions: number
   sessionsWithErrors: number
   cleanSessions: number
@@ -743,6 +745,7 @@ export function buildErrorReport(
   }
 
   let totalErrors = 0
+  let totalCharacters = 0
   let sessionsWithErrors = 0
 
   const missedKeyMap = new Map<
@@ -793,6 +796,7 @@ export function buildErrorReport(
       sessionsWithErrors += 1
     }
     const units = Array.from(summary.target)
+    totalCharacters += units.length
 
     // Denominators matter: raw error counts over-rank common characters and
     // long passages. Count every opportunity before examining error events.
