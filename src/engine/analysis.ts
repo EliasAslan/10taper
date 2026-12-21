@@ -309,21 +309,6 @@ export function classifyError(
     return 'layerSlip'
   }
 
-  if (targetUnits !== undefined && error.position > 0) {
-    const prevChar = targetUnits[error.position - 1]
-    const prevFinger = prevChar !== undefined ? fingerFor(prevChar) : null
-    const expectedFinger = fingerFor(error.expectedChar)
-    if (
-      prevFinger !== null &&
-      expectedFinger !== null &&
-      expectedFinger.finger !== 'thumb' &&
-      prevFinger.hand === expectedFinger.hand &&
-      prevFinger.finger === expectedFinger.finger
-    ) {
-      return 'sameFingerSequence'
-    }
-  }
-
   if (expected !== null) {
     const expPos = CODE_COORDS.get(expected.code)
     const actPos = CODE_COORDS.get(actualCode)
@@ -346,6 +331,25 @@ export function classifyError(
     expectedFinger.hand !== actualFinger.hand
   ) {
     return 'oppositeHand'
+  }
+
+  // This label is only justified when the previous intended key and the
+  // mistyped key both use the same finger as the expected key.
+  if (targetUnits !== undefined && error.position > 0) {
+    const prevChar = targetUnits[error.position - 1]
+    const prevFinger = prevChar !== undefined ? fingerFor(prevChar) : null
+    if (
+      prevFinger !== null &&
+      expectedFinger !== null &&
+      actualFinger !== null &&
+      expectedFinger.finger !== 'thumb' &&
+      prevFinger.hand === expectedFinger.hand &&
+      prevFinger.finger === expectedFinger.finger &&
+      actualFinger.hand === expectedFinger.hand &&
+      actualFinger.finger === expectedFinger.finger
+    ) {
+      return 'sameFingerSequence'
+    }
   }
 
   return 'other'
