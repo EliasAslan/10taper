@@ -139,7 +139,7 @@ Invariants:
 | `D` | Correction backspaces that removed a pending error. |
 | `I` | Idle backspaces. |
 | `B` | Blocked character attempts in `error`. |
-| `T_wall` | Minutes from first keystroke to final correct unit, including corrections and pauses. |
+| `T_wall` | Minutes from first keystroke to final correct unit, including corrections but excluding recorded pauses. |
 | `T_active` | Minutes of intervals ≤ 1000 ms; pauses excluded. |
 | `targetTime` | `60000 / (5 × targetWPM)` ms per unit. At 60 WPM: 200 ms. |
 
@@ -162,8 +162,9 @@ idleDeletePer100 = 100 × I / N
 
 Notes:
 
-- `netWPM` uses completed text. Because the final text is always correct, errors are penalized only through the time they consume.
-- The live `Net pace` HUD uses the same wall-clock denominator as saved `netWPM`; pauses therefore lower net pace. Per-block speed uses active time (short gaps included, long pauses excluded) and is labelled **active WPM** so the two readings are not mistaken for the same metric.
+- `netWPM` uses completed text. Because the final text is always correct, errors are penalized only through the time they consume. Recorded pauses are subtracted from elapsed session time.
+- The live `Net pace` HUD uses the same pause-adjusted denominator as saved `netWPM`. Per-block speed uses active time (short gaps included, long pauses excluded) and is labelled **active WPM** so the two readings are not mistaken for the same metric.
+- The practice UI automatically pauses after **5 seconds without typing**. The input adapter stays attached, and the next typing event resumes the session. The inactivity delay itself is part of the session; time after the pause is recorded and excluded from WPM.
 - `firstPassWPM` is the honest training speed and the primary input to weakness ranking.
 - `rawWPM` counts wrong insertions but not corrections; `motorWPM` counts both.
 - `keystrokeAcc` equals `N/(N+E)` under the v1 invariant that each position has exactly one correct insertion.
@@ -421,7 +422,7 @@ plan + content pack + seed + recent snippet ids
 | Natural target | 60 WPM | Adjustable |
 | Code target | 40 WPM | Adjustable |
 | Session length | 12–15 min | 2/3/3/4/2 |
-| Pause threshold | 1000 ms | Natural; code may use 2000 ms later |
+| Engine long-gap threshold | 1000 ms | Records long gaps as pauses in event replay |
 | Key attempts gate | 20 | |
 | Key timing gate | 15 | |
 | Bigram attempts gate | 10 | |
