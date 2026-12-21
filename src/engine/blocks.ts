@@ -105,11 +105,11 @@ export function blockGoalSummary(
             ? `Reinforcing ${targetLabel} (${targets}) with balanced rhythm.`
             : 'Reinforcing balanced hand alternation and accuracy.'
     case 'integration':
-      if (keys !== '' && reviews !== '' && words !== '') {
-        return `Mixing focus (${keys}), difficult words (${words}) and due review (${reviews}).`
+      if (keys !== '' && reviews !== '' && targets !== '') {
+        return `Mixing focus (${keys}), ${targetLabel} (${targets}) and due review (${reviews}).`
       }
       if (targets !== '' && keys !== '') {
-        return `Integrating difficult words (${words}) with focus keys (${keys}).`
+        return `Integrating ${targetLabel} (${targets}) with focus keys (${keys}).`
       }
       if (targets !== '') {
         return `Revisiting ${targetLabel} (${targets}) in mixed, natural typing.`
