@@ -27,9 +27,9 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     id: '2026-12-21-arcade-drills-completion-flow',
     version: 'v0.7',
     date: '2026-12-21',
-    title: 'More focused drills and a safer finish',
+    title: 'Smoother sessions, focused drills, and a safer finish',
     summary:
-      'Targeted drills now feel like their own practice mode, the main typing flow stays uninterrupted, and completion results remain on screen until you choose to continue.',
+      'Typing movement is smoother, targeted drills have their own arcade-style focus, and completion results stay on screen until you choose to continue.'
     changes: [
       {
         area: 'Typing',
