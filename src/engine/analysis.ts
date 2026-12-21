@@ -507,7 +507,7 @@ export function buildConfusionMatrix(
 /* -------------------------------------------------------------------------- */
 
 export interface CoachNarrativeEntry {
-  kind: 'focus' | 'bigram' | 'words' | 'review' | 'mastered' | 'guardrail' | 'baseline'
+  kind: 'focus' | 'bigram' | 'words' | 'review' | 'mastered' | 'guardrail' | 'pace' | 'baseline'
   title: string
   detail: string
 }
@@ -547,6 +547,14 @@ export function buildCoachNarrative(
       kind: 'guardrail',
       title: 'Pace eased 10%',
       detail: `Your last 3 completed ${profileLabel} sessions were under 96% accuracy. Target speed is set to ${plan.targetWpm} WPM (${targetMs} ms/key) until accuracy recovers.`,
+    })
+  }
+
+  if (plan.paceReason && !guardrailActive) {
+    entries.push({
+      kind: 'pace',
+      title: 'Target pace adjusted',
+      detail: plan.paceReason,
     })
   }
 
