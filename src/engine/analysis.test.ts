@@ -225,6 +225,8 @@ describe('engine analysis', () => {
     expect(report.sessionsWithErrors).toBe(1)
     expect(report.cleanSessions).toBe(1)
     expect(report.avgErrorsPerSession).toBe(1.5)
+    expect(report.totalCharacters).toBe(38)
+    expect(report.errorsPer100Chars).toBeCloseTo((3 / 38) * 100, 5)
     expect(report.dominantCategory).toBe('adjacentKey')
     expect(report.coachingTip).toBeTruthy()
 
