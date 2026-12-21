@@ -15,6 +15,7 @@ const BADGE_LABELS: Record<CoachNarrativeEntry['kind'], string> = {
   review: 'Review',
   mastered: 'Graduated',
   guardrail: 'Pace ease',
+  pace: 'Pace adjustment',
   baseline: 'Baseline',
 }
 
