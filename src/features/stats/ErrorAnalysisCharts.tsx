@@ -32,7 +32,7 @@ const CATEGORY_LABELS: Record<ErrorCategory, string> = {
 const COACH_BADGE_LABELS: Record<CoachNarrativeEntry['kind'], string> = {
   focus: 'Focus',
   bigram: 'Letter pairs',
-  words: 'Word focus',
+  words: 'Word / token focus',
   review: 'Review',
   mastered: 'Graduated',
   guardrail: 'Pace ease',
