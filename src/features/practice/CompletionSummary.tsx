@@ -274,6 +274,9 @@ export function CompletionSummary({
   const nextFocusSet = new Set(
     (nextPlan?.focus ?? []).map((item) => item.key),
   )
+  const nextWordTargets = [...new Set(
+    nextPlan?.blocks.flatMap((block) => block.targetWords ?? []) ?? [],
+  )]
   const retiredKeys = [...previousFocusSet].filter(
     (key) => !nextFocusSet.has(key),
   )
@@ -652,6 +655,24 @@ export function CompletionSummary({
               {nextPlan.notes.join(' ') ||
                 'Balanced practice while building your baseline.'}
             </p>
+          )}
+          {nextWordTargets.length > 0 && (
+            <p className="summary-note">
+              <strong>Words to revisit:</strong> {nextWordTargets.join(' · ')}
+            </p>
+          )}
+          {nextPlan !== null && nextPlan.bigrams.length > 0 && (
+            <p className="summary-note">
+              <strong>Transitions:</strong> {nextPlan.bigrams.slice(0, 4).map(formatPairGlyph).join(' · ')}
+            </p>
+          )}
+          {nextPlan !== null && nextPlan.reviewKeys.length > 0 && (
+            <p className="summary-note">
+              <strong>Spaced review:</strong> {nextPlan.reviewKeys.map(formatKeyLabel).join(', ')}
+            </p>
+          )}
+          {nextPlan?.paceReason && (
+            <p className="summary-note">{nextPlan.paceReason}</p>
           )}
           {(addedKeys.length > 0 || retiredKeys.length > 0) && (
             <p className="summary-note">
