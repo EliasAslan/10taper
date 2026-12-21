@@ -13,6 +13,7 @@ import {
   computeBlockPerformance,
   computeLiveNetWpm,
   computeSessionMetrics,
+  DEFAULT_PAUSE_THRESHOLD_MS,
   createSession,
   deriveLearningState,
   describeKeystroke,
@@ -107,7 +108,7 @@ interface PracticeRun {
 
 const FLOW_RADIUS = 2
 const FLOW_WORD_GAP = 1
-const INACTIVITY_PAUSE_MS = 5_000
+const INACTIVITY_PAUSE_MS = DEFAULT_PAUSE_THRESHOLD_MS
 
 function messageFrom(error: unknown): string {
   return error instanceof Error ? error.message : 'An unexpected error occurred.'
