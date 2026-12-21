@@ -610,7 +610,9 @@ export function buildCoachNarrative(
     entries.push({
       kind: 'bigram',
       title: 'Practicing tricky letter pairs',
-      detail: `Adding more words with ${shown} to smooth out slow or error-prone transitions.`,
+      detail: plan.kind === 'code'
+        ? `Selecting more snippets with ${shown} to smooth out slow or error-prone transitions.`
+        : `Adding more words with ${shown} to smooth out slow or error-prone transitions.`,
     })
   }
 
