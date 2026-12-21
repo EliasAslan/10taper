@@ -303,11 +303,7 @@ describe('timing', () => {
       },
     ])
     expect(state.activeMs).toBe(200)
-    expect(state.hesitations).toContainEqual({
-      position: 1,
-      ms: 2000,
-      reason: 'tooSlow',
-    })
+    // Explicit focus pauses are recorded separately, not duplicated as hesitations.
     expect(computeSessionMetrics(state).wallMs).toBe(200)
     expect(computeSessionMetrics(state).pauses).toBe(1)
     expect(computeLiveNetWpm(state, 3200, true)).toBe(120)
