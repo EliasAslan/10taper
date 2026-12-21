@@ -457,7 +457,7 @@ export function ErrorOverviewBanner({
             <span className="metric-label">Total mistakes</span>
             <strong>{report.totalErrors.toLocaleString()}</strong>
             <span className="metric-unit">
-              {report.avgErrorsPerSession.toFixed(1)} avg / session
+              {report.errorsPer100Chars.toFixed(1)} errors / 100 chars
             </span>
           </div>
           <div>
@@ -666,7 +666,7 @@ export function ErrorContextsCard({
                 typed <code>{formatKey(item.topActual)}</code> for{' '}
                 <code>{formatKey(item.expectedChar)}</code>
               </span>
-              <strong title={`${item.opportunities} appearances`}>{item.errorsPer100.toFixed(1)}%</strong>
+              <strong title={`${item.opportunities} appearances`}>{item.errorsPer100.toFixed(1)} / 100</strong>
               {onDrillContext !== undefined && !item.bigram.includes(' ') && (
                 <button
                   type="button"
