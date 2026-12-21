@@ -106,6 +106,29 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
           'src/features/stats/ErrorAnalysisCharts.tsx',
         ],
       },
+      {
+        area: 'Typing',
+        title: 'Active WPM and idle-pause handling',
+        description:
+          'Live speed reflects active typing more accurately. Longer idle gaps pause the session clock instead of dragging down the pace, and short pauses are handled consistently.',
+        files: [
+          'src/engine/metrics.ts',
+          'src/engine/session.ts',
+          'src/features/practice/PracticeExperience.tsx',
+          'src/features/practice/CompletionSummary.tsx',
+        ],
+      },
+      {
+        area: 'Analytics',
+        title: 'More reliable error timing and classification',
+        description:
+          'Repair timing excludes pauses, and same-finger patterns are only reported when the intended and mistaken keys genuinely belong to the same finger.',
+        files: [
+          'src/engine/analysis.ts',
+          'src/engine/session.ts',
+          'src/engine/metrics.ts',
+        ],
+      },
     ],
   },
   {
