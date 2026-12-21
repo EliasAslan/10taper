@@ -487,6 +487,7 @@ function PracticeExperience() {
         seed: seedFromString(`${profile.id}|${now}|next`),
         targetWpm: effectiveTarget(profile.targetWpm, nextGuardrail),
         learningState,
+        summaries: nextSnapshot.summaries,
       }),
     )
   }
@@ -947,6 +948,7 @@ function PracticeExperience() {
         seed,
         targetWpm: effectiveTargetWpm,
         learningState,
+        summaries: snapshot.summaries,
       })
       const selectedMode =
         profile.kind === 'code' ? 'time' : (options?.mode ?? sessionMode)
@@ -1411,6 +1413,7 @@ function PracticeExperience() {
         seed: draft.exercise.seed,
         targetWpm: effectiveTarget(profile.targetWpm, guardrailActive),
         learningState,
+        summaries: snapshot.summaries,
       })
       const coachNarrative = buildCoachNarrative({
         profileLabel: profile.label,
