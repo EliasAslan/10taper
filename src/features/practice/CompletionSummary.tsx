@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import gsap from 'gsap'
 import {
   buildErrorReport,
@@ -100,6 +100,34 @@ export function CompletionSummary({
   const rootRef = useRef<HTMLElement | null>(null)
   const wpmValueRef = useRef<HTMLElement | null>(null)
   const accValueRef = useRef<HTMLElement | null>(null)
+  const [enterReadyIn, setEnterReadyIn] = useState(4)
+  const enterReadyRef = useRef(false)
+
+  useEffect(() => {
+    const startedAt = Date.now()
+    const interval = window.setInterval(() => {
+      const elapsed = Date.now() - startedAt
+      setEnterReadyIn(Math.max(0, 4 - Math.floor(elapsed / 1000)))
+      if (elapsed >= 4000) {
+        enterReadyRef.current = true
+        window.clearInterval(interval)
+      }
+    }, 100)
+    return () => window.clearInterval(interval)
+  }, [])
+
+  useEffect(() => {
+    const handleCompletionEnter = (event: KeyboardEvent): void => {
+      if (event.key !== 'Enter') return
+      event.preventDefault()
+      event.stopPropagation()
+      event.stopImmediatePropagation()
+      if (!enterReadyRef.current || event.repeat) return
+      onPracticeAgain()
+    }
+    window.addEventListener('keydown', handleCompletionEnter, true)
+    return () => window.removeEventListener('keydown', handleCompletionEnter, true)
+  }, [onPracticeAgain])
 
   useLayoutEffect(() => {
     const root = rootRef.current
@@ -319,6 +347,11 @@ export function CompletionSummary({
               Saving…
             </span>
           )}
+          <span className="completion-enter-hint" role="status" aria-live="off">
+            {enterReadyIn > 0
+              ? `Enter available in ${enterReadyIn}s`
+              : 'Press Enter to continue'}
+          </span>
           <button
             className="quiet-button"
             type="button"
