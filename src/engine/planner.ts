@@ -250,6 +250,47 @@ export function planNextSession(input: PlanInput): SessionPlan {
 }
 
 
+interface TokenRange {
+  value: string
+  start: number
+  end: number
+}
+
+function extractWordRanges(
+  units: readonly string[],
+  reached: number,
+): TokenRange[] {
+  const ranges: TokenRange[] = []
+  let start = 0
+  while (start < reached) {
+    while (start < reached && /\s/u.test(units[start] ?? '')) start += 1
+    if (start >= reached) break
+    let end = start
+    while (end < reached && !/\s/u.test(units[end] ?? '')) end += 1
+    ranges.push({ value: units.slice(start, end).join(''), start, end })
+    start = Math.max(end + 1, start + 1)
+  }
+  return ranges
+}
+
+/** Identifier/operator-aware tokenization for code profiles; punctuation-only
+ * single-character keys remain the responsibility of key and bigram stats. */
+function extractCodeTokenRanges(
+  units: readonly string[],
+  reached: number,
+): TokenRange[] {
+  const text = units.slice(0, reached).join('')
+  const pattern = /[A-Za-z_$][A-Za-z0-9_$]*|===|!==|=>|==|!=|<=|>=|&&|\|\||\+\+|--|\?\?|\?\./gu
+  const ranges: TokenRange[] = []
+  for (const match of text.matchAll(pattern)) {
+    const index = match.index
+    const value = match[0]
+    const start = Array.from(text.slice(0, index)).length
+    ranges.push({ value, start, end: start + Array.from(value).length })
+  }
+  return ranges
+}
+
 interface WordDifficulty {
   opportunities: number
   affected: number
@@ -294,30 +335,27 @@ export function rankDifficultTerms(
       }
     }
 
-    let start = 0
-    while (start < reached) {
-      while (start < reached && /\s/u.test(units[start] ?? '')) start += 1
-      if (start >= reached) break
-      let end = start
-      while (end < reached && !/\s/u.test(units[end] ?? '')) end += 1
-      const word = units.slice(start, end).join('')
-      if (word.length >= 2 && word.length <= 24) {
-        let errorCount = 0
-        let slowCount = 0
-        for (let position = start; position < end; position += 1) {
-          if (errors.has(position)) errorCount += 1
-          slowCount += slowSamples.get(position) ?? 0
-        }
-        const entry = scores.get(word) ?? { opportunities: 0, affected: 0 }
-        entry.opportunities += recencyWeight
-        // Errors are strong evidence; repeated slow transitions are weaker
-        // evidence and should not overfit a single hesitation.
-        if (errorCount > 0 || slowCount >= 2) {
-          entry.affected += recencyWeight * (errorCount > 0 ? 1 : 0.65)
-        }
-        scores.set(word, entry)
+    const tokens =
+      summary.kind === 'code'
+        ? extractCodeTokenRanges(units, reached)
+        : extractWordRanges(units, reached)
+
+    for (const token of tokens) {
+      if (token.value.length < 2 || token.value.length > 24) continue
+      let errorCount = 0
+      let slowCount = 0
+      for (let position = token.start; position < token.end; position += 1) {
+        if (errors.has(position)) errorCount += 1
+        slowCount += slowSamples.get(position) ?? 0
       }
-      start = Math.max(end + 1, start + 1)
+      const entry = scores.get(token.value) ?? { opportunities: 0, affected: 0 }
+      entry.opportunities += recencyWeight
+      // Errors are strong evidence; repeated slow transitions are weaker
+      // evidence and should not overfit a single hesitation.
+      if (errorCount > 0 || slowCount >= 2) {
+        entry.affected += recencyWeight * (errorCount > 0 ? 1 : 0.65)
+      }
+      scores.set(token.value, entry)
     }
   }
 
