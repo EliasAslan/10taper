@@ -5,6 +5,31 @@ import type { Hesitation, SessionMetrics, SessionState, TimingSample } from './t
  * Percentages are fractions in `[0, 1]`; WPM values use the five-character
  * word convention.
  */
+/**
+ * Live net WPM uses the same wall-clock basis as the completed-session metric.
+ * While running, `now` is the current monotonic timestamp. While paused, the
+ * clock stops at pauseStartedAt (or the last input timestamp for an inter-block
+ * transition). A pending incorrect character is not counted as completed text.
+ */
+export function computeLiveNetWpm(
+  state: SessionState,
+  now: number,
+  running: boolean,
+): number {
+  if (state.startedAt === null) return 0
+  const end = state.phase === 'finished'
+    ? (state.endedAt ?? state.lastEventAt ?? state.startedAt)
+    : running
+      ? Math.max(state.startedAt, now)
+      : (state.timing.pauseStartedAt ?? state.lastEventAt ?? state.startedAt)
+  const wallMs = Math.max(0, end - state.startedAt)
+  const correctUnits = Math.max(
+    0,
+    state.position - (state.phase === 'error' ? 1 : 0),
+  )
+  return wallMs > 0 ? (correctUnits * 60_000) / (5 * wallMs) : 0
+}
+
 export function computeSessionMetrics(state: SessionState): SessionMetrics {
   const targetUnits = state.target.length
   const firstAttemptCorrect = state.firstAttempts.filter(
