@@ -11,6 +11,7 @@ import {
   buildErrorReport,
   computeBlockActiveMs,
   computeBlockPerformance,
+  computeLiveNetWpm,
   computeSessionMetrics,
   createSession,
   deriveLearningState,
