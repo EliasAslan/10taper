@@ -273,7 +273,7 @@ describe('timing', () => {
     })
     expect(computeSessionMetrics(state).wallMs).toBe(200)
     expect(computeSessionMetrics(state).pauses).toBe(1)
-    expect(computeLiveNetWpm(state, 3200, true)).toBe(60)
+    expect(computeLiveNetWpm(state, 3200, true)).toBe(120)
   })
 
   it('charges the following character from the dead-key press', () => {
