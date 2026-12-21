@@ -55,6 +55,8 @@ export interface PlanInput {
   seed: number
   targetWpm?: number
   learningState?: ProfileLearningState
+  /** Recent completed runs used to select difficult words, not just weak keys. */
+  summaries?: readonly SessionSummary[]
 }
 
 const BLOCKS: ReadonlyArray<{ kind: BlockKind; minutes: number }> = [
@@ -143,6 +145,19 @@ export function planNextSession(input: PlanInput): SessionPlan {
           (rank) => rank.bigram,
         )
 
+  // Select words from actual recent performance. A word is difficult when
+  // it repeatedly contains a first-pass error or unusually slow transitions.
+  // Recency weighting lets the plan adapt when the user's skill changes.
+  const targetWords =
+    input.kind === 'natural'
+      ? rankDifficultWords(
+          input.summaries ?? [],
+          input.profile.profileId,
+          input.profile.profileMedianMs,
+          4,
+        )
+      : []
+
   const notes: string[] = []
   if (input.profile.totalSessions === 0) {
     notes.push('First session: no historical statistics yet.')
@@ -155,6 +170,9 @@ export function planNextSession(input: PlanInput): SessionPlan {
     )
   } else if (focus.length === 1) {
     notes.push('Focusing on a single key ready for targeted practice.')
+  }
+  if (targetWords.length > 0) {
+    notes.push(`Reinforcing recent difficult words: ${targetWords.join(', ')}.`)
   }
   if (reviewKeys.length > 0) {
     notes.push(`Due for review: ${reviewKeys.join(', ')}.`)
@@ -173,6 +191,7 @@ export function planNextSession(input: PlanInput): SessionPlan {
           focusKeys: focusKeys.slice(0, 1),
           reviewKeys: [],
           bigrams: filterBigrams(allBigrams, focusKeys.slice(0, 1)),
+          ...(targetWords.length > 0 ? { targetWords: targetWords.slice(0, 2) } : {}),
           allowedLayers,
         }
       case 'focusB':
@@ -181,6 +200,7 @@ export function planNextSession(input: PlanInput): SessionPlan {
           focusKeys: focusKeys.slice(1, 2),
           reviewKeys: [],
           bigrams: filterBigrams(allBigrams, focusKeys.slice(1, 2)),
+          ...(targetWords.length > 2 ? { targetWords: targetWords.slice(2, 4) } : {}),
           allowedLayers,
         }
       case 'integration':
@@ -189,6 +209,7 @@ export function planNextSession(input: PlanInput): SessionPlan {
           focusKeys,
           reviewKeys,
           bigrams: allBigrams,
+          ...(targetWords.length > 0 ? { targetWords } : {}),
           allowedLayers,
         }
       case 'warmup':
@@ -216,6 +237,90 @@ export function planNextSession(input: PlanInput): SessionPlan {
     bigrams: allBigrams,
     notes,
   }
+}
+
+
+interface WordDifficulty {
+  opportunities: number
+  affected: number
+}
+
+/**
+ * Ranks words by repeated trouble, not raw error count. Each occurrence is
+ * counted once even if several mistakes happened inside it. Slow words are
+ * included only when multiple transitions are clearly slower than the user's
+ * own profile median. The newest sessions carry the most weight.
+ */
+export function rankDifficultWords(
+  summaries: readonly SessionSummary[],
+  profileId: string,
+  baselineMedianMs: number | null,
+  limit = 4,
+): string[] {
+  const recent = summaries
+    .filter((summary) => summary.profileId === profileId && summary.completed)
+    .slice()
+    .sort((a, b) => b.startedAtEpoch - a.startedAtEpoch)
+    .slice(0, 12)
+    .reverse()
+  const scores = new Map<string, WordDifficulty>()
+
+  for (let index = 0; index < recent.length; index += 1) {
+    const summary = recent[index]!
+    const recencyWeight = Math.pow(0.88, recent.length - 1 - index)
+    const units = Array.from(summary.target)
+    const reached = Math.max(0, Math.min(summary.reachedUnits, units.length))
+    const errors = new Set(
+      summary.errors
+        .filter((event) => event.position >= 0 && event.position < reached)
+        .map((event) => event.position),
+    )
+    const slowSamples = new Map<number, number>()
+    if (baselineMedianMs !== null && baselineMedianMs > 0) {
+      for (const sample of summary.samples) {
+        if (sample.to >= 0 && sample.to < reached && sample.ms > baselineMedianMs * 1.6) {
+          slowSamples.set(sample.to, (slowSamples.get(sample.to) ?? 0) + 1)
+        }
+      }
+    }
+
+    let start = 0
+    while (start < reached) {
+      while (start < reached && /\\s/u.test(units[start] ?? '')) start += 1
+      if (start >= reached) break
+      let end = start
+      while (end < reached && !/\\s/u.test(units[end] ?? '')) end += 1
+      const word = units.slice(start, end).join('')
+      if (word.length >= 2 && word.length <= 24) {
+        let errorCount = 0
+        let slowCount = 0
+        for (let position = start; position < end; position += 1) {
+          if (errors.has(position)) errorCount += 1
+          slowCount += slowSamples.get(position) ?? 0
+        }
+        const entry = scores.get(word) ?? { opportunities: 0, affected: 0 }
+        entry.opportunities += recencyWeight
+        // Errors are strong evidence; repeated slow transitions are weaker
+        // evidence and should not overfit a single hesitation.
+        if (errorCount > 0 || slowCount >= 2) {
+          entry.affected += recencyWeight * (errorCount > 0 ? 1 : 0.65)
+        }
+        scores.set(word, entry)
+      }
+      start = Math.max(end + 1, start + 1)
+    }
+  }
+
+  return [...scores.entries()]
+    .filter(([, value]) => value.opportunities >= 1.8 && value.affected > 0)
+    .map(([word, value]) => {
+      const confidence = value.opportunities / (value.opportunities + 2)
+      const smoothedRate = (value.affected + 0.35) / (value.opportunities + 2)
+      return { word, score: smoothedRate * confidence, evidence: value.affected }
+    })
+    .sort((a, b) => b.score - a.score || b.evidence - a.evidence || a.word.localeCompare(b.word))
+    .slice(0, Math.max(0, limit))
+    .map(({ word }) => word)
 }
 
 export function totalMinutes(plan: SessionPlan): number {
