@@ -32,6 +32,7 @@ export interface BlockScheduleEntry {
   reviewKeys: string[]
   bigrams: string[]
   targetWords?: string[]
+  targetTerms?: string[]
 }
 
 export interface BlockPerformance {
@@ -75,22 +76,25 @@ export function blockLabel(kind: BlockKind, sessionKind: SessionKind): string {
 }
 
 export function blockGoalSummary(
-  block: Pick<BlockScheduleEntry, 'kind' | 'focusKeys' | 'reviewKeys' | 'bigrams' | 'targetWords'>,
+  block: Pick<BlockScheduleEntry, 'kind' | 'focusKeys' | 'reviewKeys' | 'bigrams' | 'targetWords' | 'targetTerms'>,
   sessionKind: SessionKind,
 ): string {
   const keys = block.focusKeys.map(formatToken).join(', ')
   const reviews = block.reviewKeys.map(formatToken).join(', ')
   const words = block.targetWords?.join(', ') ?? ''
+  const terms = block.targetTerms?.join(', ') ?? ''
+  const targets = words || terms
+  const targetLabel = sessionKind === 'code' ? 'difficult tokens' : 'difficult words'
   switch (block.kind) {
     case 'warmup':
       return 'Familiar rhythm at your target pace.'
     case 'focusA':
-      return keys !== '' && words !== ''
-        ? `Primary weak key (${keys}) and difficult words (${words}) inside natural transitions.`
+      return keys !== '' && targets !== ''
+        ? `Primary weak key (${keys}) and ${targetLabel} (${targets}) inside natural transitions.`
         : keys !== ''
           ? `Primary weak key (${keys}) inside natural transitions.`
-          : words !== ''
-            ? `Rebuilding difficult words (${words}) with clean first-pass typing.`
+          : targets !== ''
+            ? `Rebuilding ${targetLabel} (${targets}) with clean first-pass typing.`
             : 'Building clean first-pass rhythm on primary material.'
     case 'focusB':
       return keys !== '' && words !== ''
@@ -98,17 +102,17 @@ export function blockGoalSummary(
         : keys !== ''
           ? `Secondary weak key (${keys}) with balanced hand alternation.`
           : words !== ''
-            ? `Reinforcing difficult words (${words}) with balanced rhythm.`
+            ? `Reinforcing ${targetLabel} (${targets}) with balanced rhythm.`
             : 'Reinforcing balanced hand alternation and accuracy.'
     case 'integration':
       if (keys !== '' && reviews !== '' && words !== '') {
         return `Mixing focus (${keys}), difficult words (${words}) and due review (${reviews}).`
       }
-      if (words !== '' && keys !== '') {
+      if (targets !== '' && keys !== '') {
         return `Integrating difficult words (${words}) with focus keys (${keys}).`
       }
-      if (words !== '') {
-        return `Revisiting difficult words (${words}) in mixed, natural typing.`
+      if (targets !== '') {
+        return `Revisiting ${targetLabel} (${targets}) in mixed, natural typing.`
       }
       if (keys !== '' && reviews !== '') {
         return `Mixing focus (${keys}) with due review (${reviews}).`
@@ -187,6 +191,9 @@ export function buildBlockSchedule(
       bigrams: [...(matchedBlock?.bigrams ?? [])],
       ...((matchedBlock?.targetWords?.length ?? 0) > 0
         ? { targetWords: [...(matchedBlock?.targetWords ?? [])] }
+        : {}),
+      ...((matchedBlock?.targetTerms?.length ?? 0) > 0
+        ? { targetTerms: [...(matchedBlock?.targetTerms ?? [])] }
         : {}),
     }
   })
