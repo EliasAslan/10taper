@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { computeRhythmTelemetry, computeSessionMetrics } from './metrics'
+import { computeLiveNetWpm, computeRhythmTelemetry, computeSessionMetrics } from './metrics'
 import {
   applyInput,
   committedText,
@@ -291,6 +291,35 @@ describe('timing', () => {
     // dead-key keydown at 1000, not from the commit at 1050.
     expect(state.samples).toEqual([{ from: 0, to: 1, ms: 250 }])
     expect(state.activeMs).toBe(250)
+  })
+})
+
+describe('live WPM consistency', () => {
+  it('uses wall-clock time just like the saved net WPM', () => {
+    const state = replay('abcdef', [
+      insert(1000, 'a'),
+      insert(1200, 'b'),
+      insert(1400, 'c'),
+    ])
+
+    // Three characters in one second = 36 WPM. Active-time WPM would be
+    // 90 here because the active clock only contains the two 200ms intervals.
+    expect(computeLiveNetWpm(state, 2000, true)).toBeCloseTo(36, 10)
+  })
+
+  it('stops the live wall clock at the start of a pause', () => {
+    const typed = replay('abcdef', [
+      insert(1000, 'a'),
+      insert(1200, 'b'),
+      insert(1400, 'c'),
+    ])
+    const paused = applyInput(typed, { kind: 'blur', t: 2000 })
+    expect(computeLiveNetWpm(paused, 5000, false)).toBeCloseTo(36, 10)
+  })
+
+  it('does not count an uncorrected wrong character as completed text', () => {
+    const state = replay('abc', [insert(1000, 'a'), insert(1200, 'x')])
+    expect(computeLiveNetWpm(state, 1400, true)).toBeCloseTo(12, 10)
   })
 })
 
