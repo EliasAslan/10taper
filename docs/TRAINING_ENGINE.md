@@ -339,8 +339,8 @@ Rules:
 - If block accuracy < 95 %, shorten the block and lower the target.
 - Move one difficulty lever at a time: word frequency, punctuation, capitalization, digit density, AltGr/dead-key density, snippet complexity.
 - A key stays in focus until mastered or marked “accepted limitation” after six sessions without improvement.
-- Natural-language profiles select up to four difficult words from the last 12 completed sessions. A word occurrence counts once as affected if it contains a first-pass error, or multiple transitions slower than 1.6× the profile median. Repeated evidence is recency-weighted and requires at least two weighted appearances; raw error counts alone do not decide the target.
-- Word targets are placed in focus and integration blocks; warm-up and flow remain broader fluency work. Code profiles continue to target keys, transitions and curated snippets rather than isolated natural-language words.
+- Natural-language profiles select up to four difficult words, while code profiles select up to four difficult whitespace-delimited code tokens, from the last 12 completed sessions. A word occurrence counts once as affected if it contains a first-pass error, or multiple transitions slower than 1.6× the profile median. Repeated evidence is recency-weighted and requires at least two weighted appearances; raw error counts alone do not decide the target.
+- Word targets are placed in focus and integration blocks; warm-up and flow remain broader fluency work. Code token targets bias selection toward curated snippets containing the identifiers or syntax tokens that repeatedly caused trouble; key and transition targets remain active too.
 - The plan uses recent completed summaries, per-key and per-bigram timing/error statistics, mastery/review state, and the user's pace history. It is deterministic and stored with the session.
 
 ## 9. Mastery and hysteresis
