@@ -635,6 +635,8 @@ export function buildCoachNarrative(
 export interface MissedKeyEntry {
   expected: string
   count: number
+  opportunities: number
+  errorsPer100: number
   sharePct: number
   topSubstitution: { actual: string; count: number } | null
   category: ErrorCategory
@@ -652,6 +654,8 @@ export interface ErrorContextEntry {
   prevChar: string
   expectedChar: string
   count: number
+  opportunities: number
+  errorsPer100: number
   topActual: string
 }
 
@@ -759,6 +763,9 @@ export function buildErrorReport(
     }
   >()
 
+  const keyOpportunityMap = new Map<string, number>()
+  const contextOpportunityMap = new Map<string, number>()
+
   const contextMap = new Map<
     string,
     {
@@ -786,6 +793,20 @@ export function buildErrorReport(
       sessionsWithErrors += 1
     }
     const units = Array.from(summary.target)
+
+    // Denominators matter: raw error counts over-rank common characters and
+    // long passages. Count every opportunity before examining error events.
+    for (let position = 0; position < units.length; position += 1) {
+      const char = units[position]
+      if (char !== undefined) {
+        keyOpportunityMap.set(char, (keyOpportunityMap.get(char) ?? 0) + 1)
+      }
+      const prev = units[position - 1]
+      if (position > 0 && prev !== undefined && char !== undefined && prev !== '\\n' && char !== '\\n') {
+        const bigram = `${prev}${char}`
+        contextOpportunityMap.set(bigram, (contextOpportunityMap.get(bigram) ?? 0) + 1)
+      }
+    }
 
     for (const error of summary.errors) {
       totalErrors += 1
@@ -965,7 +986,13 @@ export function buildErrorReport(
   }
 
   const topMissedKeys: MissedKeyEntry[] = [...missedKeyMap.entries()]
-    .sort((a, b) => b[1].count - a[1].count || a[0].localeCompare(b[0]))
+    .sort((a, b) => {
+      const aOpp = keyOpportunityMap.get(a[0]) ?? 0
+      const bOpp = keyOpportunityMap.get(b[0]) ?? 0
+      const aRate = aOpp >= 5 ? a[1].count / aOpp : -1
+      const bRate = bOpp >= 5 ? b[1].count / bOpp : -1
+      return bRate - aRate || b[1].count - a[1].count || a[0].localeCompare(b[0])
+    })
     .slice(0, limit)
     .map(([expected, entry]) => {
       const topSub = [...entry.subs.entries()].sort(
@@ -974,6 +1001,8 @@ export function buildErrorReport(
       return {
         expected,
         count: entry.count,
+        opportunities: keyOpportunityMap.get(expected) ?? 0,
+        errorsPer100: (entry.count / Math.max(1, keyOpportunityMap.get(expected) ?? 0)) * 100,
         sharePct: totalErrors > 0 ? (entry.count / totalErrors) * 100 : 0,
         topSubstitution:
           topSub !== undefined ? { actual: topSub[0], count: topSub[1] } : null,
@@ -1002,7 +1031,13 @@ export function buildErrorReport(
     })
 
   const topErrorContexts: ErrorContextEntry[] = [...contextMap.entries()]
-    .sort((a, b) => b[1].count - a[1].count || a[0].localeCompare(b[0]))
+    .sort((a, b) => {
+      const aOpp = contextOpportunityMap.get(a[0]) ?? 0
+      const bOpp = contextOpportunityMap.get(b[0]) ?? 0
+      const aRate = aOpp >= 3 ? a[1].count / aOpp : -1
+      const bRate = bOpp >= 3 ? b[1].count / bOpp : -1
+      return bRate - aRate || b[1].count - a[1].count || a[0].localeCompare(b[0])
+    })
     .slice(0, limit)
     .map(([bigram, entry]) => {
       const topActual =
@@ -1014,6 +1049,8 @@ export function buildErrorReport(
         prevChar: entry.prevChar,
         expectedChar: entry.expectedChar,
         count: entry.count,
+        opportunities: contextOpportunityMap.get(bigram) ?? 0,
+        errorsPer100: (entry.count / Math.max(1, contextOpportunityMap.get(bigram) ?? 0)) * 100,
         topActual,
       }
     })
