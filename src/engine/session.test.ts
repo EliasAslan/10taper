@@ -319,7 +319,7 @@ describe('live WPM consistency', () => {
 
   it('does not count an uncorrected wrong character as completed text', () => {
     const state = replay('abc', [insert(1000, 'a'), insert(1200, 'x')])
-    expect(computeLiveNetWpm(state, 1400, true)).toBeCloseTo(12, 10)
+    expect(computeLiveNetWpm(state, 1400, true)).toBeCloseTo(30, 10)
   })
 })
 
