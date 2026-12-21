@@ -163,6 +163,7 @@ idleDeletePer100 = 100 × I / N
 Notes:
 
 - `netWPM` uses completed text. Because the final text is always correct, errors are penalized only through the time they consume.
+- The live `Net pace` HUD uses the same wall-clock denominator as saved `netWPM`; pauses therefore lower net pace. Per-block speed uses active time (short gaps included, long pauses excluded) and is labelled **active WPM** so the two readings are not mistaken for the same metric.
 - `firstPassWPM` is the honest training speed and the primary input to weakness ranking.
 - `rawWPM` counts wrong insertions but not corrections; `motorWPM` counts both.
 - `keystrokeAcc` equals `N/(N+E)` under the v1 invariant that each position has exactly one correct insertion.
