@@ -103,6 +103,22 @@ describe('session planner', () => {
     })
   })
 
+  it('can continue advancing from a previously adapted pace', () => {
+    const summaries = [0, 1, 2].map((index) => {
+      const summary = wordSession(`faster-${index}`, NOW - index * 1_000, [])
+      summary.metrics = {
+        ...summary.metrics,
+        firstPassAccuracy: 0.98,
+        netWPM: 62,
+      }
+      return summary
+    })
+    expect(evaluatePaceProgression(summaries, 'natural-en', 62)).toMatchObject({
+      action: 'advance',
+      recommendedWpm: 64,
+    })
+  })
+
   it('eases target pace after three consecutive sessions below the accuracy floor', () => {
     const summaries = [0, 1, 2].map((index) => {
       const summary = wordSession(`rough-${index}`, NOW - index * 1_000, [7])
