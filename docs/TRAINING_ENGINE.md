@@ -140,7 +140,7 @@ Invariants:
 | `I` | Idle backspaces. |
 | `B` | Blocked character attempts in `error`. |
 | `T_wall` | Minutes from first keystroke to final correct unit, including corrections but excluding recorded pauses. |
-| `T_active` | Minutes of intervals ≤ 1000 ms; pauses excluded. |
+| `T_active` | Minutes of intervals ≤ 1000 ms; longer gaps are not active typing time. |
 | `targetTime` | `60000 / (5 × targetWPM)` ms per unit. At 60 WPM: 200 ms. |
 
 ### 4.2 Session formulas
