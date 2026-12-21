@@ -590,11 +590,15 @@ export function buildCoachNarrative(
   const plannedWords = [...new Set(
     plan.blocks.flatMap((block) => block.targetWords ?? []),
   )]
-  if (plannedWords.length > 0) {
+  const plannedTerms = [...new Set(
+    plan.blocks.flatMap((block) => block.targetTerms ?? []),
+  )]
+  const plannedTargets = plan.kind === 'code' ? plannedTerms : plannedWords
+  if (plannedTargets.length > 0) {
     entries.push({
       kind: 'words',
-      title: 'Revisiting difficult words',
-      detail: `These words repeatedly contained first-pass errors or unusually slow transitions in your recent sessions: ${plannedWords.join(', ')}.`,
+      title: plan.kind === 'code' ? 'Revisiting difficult code tokens' : 'Revisiting difficult words',
+      detail: `These ${plan.kind === 'code' ? 'tokens' : 'words'} repeatedly contained first-pass errors or unusually slow transitions in your recent sessions: ${plannedTargets.join(', ')}.`,
     })
   }
 
@@ -642,8 +646,8 @@ export function buildCoachNarrative(
   const headline =
     plan.focus.length > 0
       ? `Focusing on ${plan.focus.map((f) => `"${formatKey(f.key)}"`).join(' and ')} based on ${stats.windowSessions} recent ${profileLabel} ${stats.windowSessions === 1 ? 'session' : 'sessions'}.`
-      : plannedWords.length > 0
-        ? `Reinforcing ${plannedWords.length} difficult words identified from recent sessions.`
+      : plannedTargets.length > 0
+        ? `Reinforcing ${plannedTargets.length} difficult ${plan.kind === 'code' ? 'code tokens' : 'words'} identified from recent sessions.`
         : `Balanced ${profileLabel} practice while building 20 attempts per key.`
 
   return { headline, entries }
