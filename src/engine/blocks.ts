@@ -85,14 +85,15 @@ export function blockGoalSummary(
   const terms = block.targetTerms?.join(', ') ?? ''
   const targets = words || terms
   const targetLabel = sessionKind === 'code' ? 'difficult tokens' : 'difficult words'
+  const contextPhrase = sessionKind === 'code' ? 'inside realistic code context' : 'inside natural transitions'
   switch (block.kind) {
     case 'warmup':
       return 'Familiar rhythm at your target pace.'
     case 'focusA':
       return keys !== '' && targets !== ''
-        ? `Primary weak key (${keys}) and ${targetLabel} (${targets}) inside natural transitions.`
+        ? `Primary weak key (${keys}) and ${targetLabel} (${targets}) ${contextPhrase}.`
         : keys !== ''
-          ? `Primary weak key (${keys}) inside natural transitions.`
+          ? `Primary weak key (${keys}) ${contextPhrase}.`
           : targets !== ''
             ? `Rebuilding ${targetLabel} (${targets}) with clean first-pass typing.`
             : 'Building clean first-pass rhythm on primary material.'
@@ -112,7 +113,9 @@ export function blockGoalSummary(
         return `Integrating ${targetLabel} (${targets}) with focus keys (${keys}).`
       }
       if (targets !== '') {
-        return `Revisiting ${targetLabel} (${targets}) in mixed, natural typing.`
+        return sessionKind === 'code'
+          ? `Revisiting ${targetLabel} (${targets}) in realistic snippets.`
+          : `Revisiting ${targetLabel} (${targets}) in mixed, natural typing.`
       }
       if (keys !== '' && reviews !== '') {
         return `Mixing focus (${keys}) with due review (${reviews}).`
