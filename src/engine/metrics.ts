@@ -22,7 +22,12 @@ export function computeLiveNetWpm(
     : running
       ? Math.max(state.startedAt, now)
       : (state.timing.pauseStartedAt ?? state.lastEventAt ?? state.startedAt)
-  const wallMs = Math.max(0, end - state.startedAt)
+  const elapsedMs = Math.max(0, end - state.startedAt)
+  const completedPauseMs = state.events.reduce(
+    (total, event) => total + (event.kind === 'pause' ? event.durationMs : 0),
+    0,
+  )
+  const wallMs = Math.max(0, elapsedMs - completedPauseMs)
   const correctUnits = Math.max(
     0,
     state.position - (state.phase === 'error' ? 1 : 0),
@@ -66,7 +71,12 @@ export function computeSessionMetrics(state: SessionState): SessionMetrics {
 
   const start = state.startedAt ?? 0
   const end = state.endedAt ?? state.lastEventAt ?? start
-  const wallMs = Math.max(0, end - start)
+  const elapsedMs = Math.max(0, end - start)
+  const pausedMs = state.events.reduce(
+    (total, event) => total + (event.kind === 'pause' ? event.durationMs : 0),
+    0,
+  )
+  const wallMs = Math.max(0, elapsedMs - pausedMs)
   const wallMinutes = wallMs / 60_000
   const activeMinutes = state.activeMs / 60_000
 
