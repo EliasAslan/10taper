@@ -38,7 +38,19 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
           'Mistake-based drills now have a clear arcade-style identity and their own focused header, while the regular session keeps its quieter continuous layout.',
         files: [
           'src/features/practice/PracticeExperience.tsx',
+          'src/features/practice/ParagraphFlowSurface.tsx',
+          'src/features/practice/WordTapeSurface.tsx',
           'src/features/practice/practice-ui.css',
+        ],
+      },
+      {
+        area: 'Typing',
+        title: 'Smoother word and line movement',
+        description:
+          'Line scrolling and the caret now settle with slightly longer, coordinated motion so the typing surface feels less abrupt without slowing down key input.',
+        files: [
+          'src/features/practice/ParagraphFlowSurface.tsx',
+          'src/features/practice/WordTapeSurface.tsx',
         ],
       },
       {
