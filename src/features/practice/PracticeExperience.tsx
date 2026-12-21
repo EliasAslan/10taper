@@ -3051,6 +3051,10 @@ function PracticeExperience() {
                 activeBlock.targetWords.length > 0
                   ? [`words: ${activeBlock.targetWords.join(', ')}`]
                   : []),
+                ...(activeBlock.targetTerms !== undefined &&
+                activeBlock.targetTerms.length > 0
+                  ? [`tokens: ${activeBlock.targetTerms.join(', ')}`]
+                  : []),
                 ...(activeBlock.reviewKeys.length > 0
                   ? [`review ${activeBlock.reviewKeys.join(', ')}`]
                   : []),
