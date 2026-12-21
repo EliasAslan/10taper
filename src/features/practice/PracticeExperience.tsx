@@ -2833,7 +2833,7 @@ function PracticeExperience() {
                       practice.blockTransition.completedBlock.netWPM,
                       1,
                     )}{' '}
-                    WPM ·{' '}
+                    active WPM ·{' '}
                     {formatMetric(
                       practice.blockTransition.completedBlock.firstPassAccuracy *
                         100,
