@@ -4811,6 +4811,18 @@ textarea:focus-visible,
   animation: drill-stage-enter 300ms var(--ease, ease-out) both;
 }
 
+:root[data-reduced-motion='true'] .drill-hero,
+:root[data-reduced-motion='true'] .practice-shell.is-drill .practice-stage {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drill-hero,
+  .practice-shell.is-drill .practice-stage {
+    animation: none;
+  }
+}
+
 .completion-enter-hint {
   align-self: center;
   color: var(--muted);
