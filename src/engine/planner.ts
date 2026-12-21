@@ -46,6 +46,7 @@ export interface SessionPlan {
   reviewKeys: string[]
   bigrams: string[]
   notes: string[]
+  paceReason?: string
 }
 
 export interface PlanInput {
@@ -57,6 +58,7 @@ export interface PlanInput {
   learningState?: ProfileLearningState
   /** Recent completed runs used to select difficult words, not just weak keys. */
   summaries?: readonly SessionSummary[]
+  paceReason?: string | null
 }
 
 const BLOCKS: ReadonlyArray<{ kind: BlockKind; minutes: number }> = [
@@ -159,6 +161,7 @@ export function planNextSession(input: PlanInput): SessionPlan {
       : []
 
   const notes: string[] = []
+  if (input.paceReason) notes.push(input.paceReason)
   if (input.profile.totalSessions === 0) {
     notes.push('First session: no historical statistics yet.')
   }
@@ -236,6 +239,7 @@ export function planNextSession(input: PlanInput): SessionPlan {
     reviewKeys,
     bigrams: allBigrams,
     notes,
+    ...(input.paceReason ? { paceReason: input.paceReason } : {}),
   }
 }
 
