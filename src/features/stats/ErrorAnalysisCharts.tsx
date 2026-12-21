@@ -508,7 +508,7 @@ export function TopMissedKeysCard({
   items: readonly MissedKeyEntry[]
   onDrillKey?: (key: string) => void
 }) {
-  const maxCount = items[0]?.count ?? 1
+  const maxRate = Math.max(1, ...items.map((item) => item.errorsPer100))
 
   return (
     <div className="analytics-chart-card">
@@ -528,7 +528,7 @@ export function TopMissedKeysCard({
       ) : (
         <div className="error-ranked-list">
           {items.map((item) => {
-            const pct = Math.max(6, Math.round((item.count / maxCount) * 100))
+            const pct = Math.max(4, Math.min(100, (item.errorsPer100 / maxRate) * 100))
             const isWhitespaceKey =
               item.expected === ' ' || item.expected === '\n'
             return (
@@ -542,7 +542,7 @@ export function TopMissedKeysCard({
                         : CATEGORY_LABELS[item.category]}
                     </span>
                     <span className="error-count-label">
-                      {item.count}× · {item.sharePct.toFixed(0)}%
+                      {item.count} errors · {item.errorsPer100.toFixed(1)} per 100 appearances
                     </span>
                   </div>
                   <div className="finger-bar-track">
@@ -645,7 +645,7 @@ export function ErrorContextsCard({
         <div>
           <h3>Tricky letter transitions</h3>
           <p className="chart-subtitle">
-            Exact 2-character sequences where slips happen most
+            Error frequency relative to how often each pair appeared
           </p>
         </div>
       </div>
@@ -666,7 +666,7 @@ export function ErrorContextsCard({
                 typed <code>{formatKey(item.topActual)}</code> for{' '}
                 <code>{formatKey(item.expectedChar)}</code>
               </span>
-              <strong>{item.count}×</strong>
+              <strong title={`${item.opportunities} appearances`}>{item.errorsPer100.toFixed(1)}%</strong>
               {onDrillContext !== undefined && !item.bigram.includes(' ') && (
                 <button
                   type="button"
