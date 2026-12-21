@@ -507,7 +507,7 @@ export function buildConfusionMatrix(
 /* -------------------------------------------------------------------------- */
 
 export interface CoachNarrativeEntry {
-  kind: 'focus' | 'bigram' | 'review' | 'mastered' | 'guardrail' | 'baseline'
+  kind: 'focus' | 'bigram' | 'words' | 'review' | 'mastered' | 'guardrail' | 'baseline'
   title: string
   detail: string
 }
@@ -579,6 +579,17 @@ export function buildCoachNarrative(
     })
   }
 
+  const plannedWords = [...new Set(
+    plan.blocks.flatMap((block) => block.targetWords ?? []),
+  )]
+  if (plannedWords.length > 0) {
+    entries.push({
+      kind: 'words',
+      title: 'Revisiting difficult words',
+      detail: `These words repeatedly contained first-pass errors or unusually slow transitions in your recent sessions: ${plannedWords.join(', ')}.`,
+    })
+  }
+
   if (plan.bigrams.length > 0) {
     const shown = plan.bigrams
       .slice(0, 5)
@@ -623,7 +634,9 @@ export function buildCoachNarrative(
   const headline =
     plan.focus.length > 0
       ? `Focusing on ${plan.focus.map((f) => `"${formatKey(f.key)}"`).join(' and ')} based on ${stats.windowSessions} recent ${profileLabel} ${stats.windowSessions === 1 ? 'session' : 'sessions'}.`
-      : `Balanced ${profileLabel} practice while building 20 attempts per key.`
+      : plannedWords.length > 0
+        ? `Reinforcing ${plannedWords.length} difficult words identified from recent sessions.`
+        : `Balanced ${profileLabel} practice while building 20 attempts per key.`
 
   return { headline, entries }
 }
