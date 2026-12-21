@@ -68,7 +68,7 @@ export function WordTapeSurface({
     gsap.to(rail, {
       x: `${-flowOffset}ch`,
       yPercent: -50,
-      duration: 0.145,
+      duration: 0.17,
       ease: MOTION_EASE,
       overwrite: 'auto',
       force3D: true,
