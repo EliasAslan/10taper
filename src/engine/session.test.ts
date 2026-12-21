@@ -247,7 +247,7 @@ describe('timing', () => {
     ])
     expect(state.events.some((event) => event.kind === 'pause')).toBe(true)
     expect(state.activeMs).toBe(0)
-    expect(computeSessionMetrics(state).wallMs).toBe(2500)
+    expect(computeSessionMetrics(state).wallMs).toBe(0)
   })
 
   it('records blur duration as a pause and excludes it from active time', () => {
@@ -271,8 +271,9 @@ describe('timing', () => {
       ms: 2000,
       reason: 'tooSlow',
     })
-    expect(computeSessionMetrics(state).wallMs).toBe(2200)
+    expect(computeSessionMetrics(state).wallMs).toBe(200)
     expect(computeSessionMetrics(state).pauses).toBe(1)
+    expect(computeLiveNetWpm(state, 3200, true)).toBe(60)
   })
 
   it('charges the following character from the dead-key press', () => {
