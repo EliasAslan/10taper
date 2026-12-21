@@ -750,7 +750,11 @@ function PracticeExperience() {
         savedAt: Date.now(),
       })
     }
-    if (event.kind === 'focus') setPaused(false)
+    if (event.kind === 'focus') {
+      inactivityPausedRef.current = false
+      setAutoPaused(false)
+      setPaused(false)
+    }
     if (
       nextState.phase === 'finished' &&
       current.state.phase !== 'finished'
@@ -1132,6 +1136,8 @@ function PracticeExperience() {
   }
 
   const resumePractice = (): void => {
+    inactivityPausedRef.current = false
+    setAutoPaused(false)
     try {
       if (practiceRef.current?.blockTransition !== null) {
         continueNextBlock()
@@ -2966,7 +2972,9 @@ function PracticeExperience() {
                       {fatigueCheck.shouldSuggestStop &&
                       fatigueCheck.reason !== null
                         ? fatigueCheck.reason
-                        : 'Your progress is still here. Resume whenever you are ready.'}
+                        : autoPaused
+                          ? 'Paused after 5 seconds without typing. Your next keystroke will resume automatically.'
+                          : 'Your progress is still here. Resume whenever you are ready.'}
                     </p>
                   </div>
                   <div className="data-actions">
