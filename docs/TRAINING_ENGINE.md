@@ -328,9 +328,9 @@ Default 12–15 minute session:
 | Block | Time | Content |
 |---|---|---|
 | Warm-up | 2 min | Mastered keys at target; no focus. |
-| Focus A | 3 min | Primary weak key + top bigrams. |
-| Focus B | 3 min | Secondary weak key, different finger/hand. |
-| Integration | 4 min | Focus material + due review, mixed. |
+| Focus A | 3 min | Primary weak key + top bigrams + highest-priority difficult words. |
+| Focus B | 3 min | Secondary weak key, different finger/hand + next word priorities. |
+| Integration | 4 min | Focus material, difficult words + due review, mixed. |
 | Flow | 2 min | Mastered material; ends competent. |
 
 Rules:
@@ -339,14 +339,16 @@ Rules:
 - If block accuracy < 95 %, shorten the block and lower the target.
 - Move one difficulty lever at a time: word frequency, punctuation, capitalization, digit density, AltGr/dead-key density, snippet complexity.
 - A key stays in focus until mastered or marked “accepted limitation” after six sessions without improvement.
-- Plan is seeded and stored with the session.
+- Natural-language profiles select up to four difficult words from the last 12 completed sessions. A word occurrence counts once as affected if it contains a first-pass error, or multiple transitions slower than 1.6× the profile median. Repeated evidence is recency-weighted and requires at least two weighted appearances; raw error counts alone do not decide the target.
+- Word targets are placed in focus and integration blocks; warm-up and flow remain broader fluency work. Code profiles continue to target keys, transitions and curated snippets rather than isolated natural-language words.
+- The plan uses recent completed summaries, per-key and per-bigram timing/error statistics, mastery/review state, and the user's pace history. It is deterministic and stored with the session.
 
 ## 9. Mastery and hysteresis
 
 - **Candidate:** median ≤ `targetTime`, error rate ≤ 2 %, attempts ≥ 40, across two consecutive sessions.
 - **Mastered:** promoted; leaves focus, enters review.
 - **Demotion:** two consecutive sessions with median > 1.1× target or error rate > 4 %.
-- **Target speed:** +2 WPM after three sessions at ≥ 98 % first-pass; −2 WPM after two sessions below 96 %.
+- **Target speed:** +2 WPM after three consecutive completed sessions at ≥97.5% first-pass accuracy and at/above the current target pace; reduce the target by 10% after three consecutive sessions below 96%; otherwise hold.
 
 Initial thresholds; tune with the simulator.
 
