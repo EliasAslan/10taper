@@ -90,14 +90,9 @@ export function computeSessionMetrics(state: SessionState): SessionMetrics {
     )
     .map((event) => (event as { repairLatencyMs: number }).repairLatencyMs)
 
-  let errorWindowMs = 0
-  for (let position = 0; position < targetUnits; position += 1) {
-    const firstErrorAt = state.firstErrorAtPosition[position]
-    const repairedAt = state.repairCompletedAt[position]
-    if (firstErrorAt !== null && firstErrorAt !== undefined && repairedAt !== null && repairedAt !== undefined) {
-      errorWindowMs += Math.max(0, repairedAt - firstErrorAt)
-    }
-  }
+  // Repair latency is already pause-adjusted by the session engine. Sum
+  // only the first error-to-correct interval at each position.
+  const errorWindowMs = repairLatencies.reduce((total, latency) => total + latency, 0)
 
   const completed =
     state.phase === 'finished' && state.position === targetUnits
