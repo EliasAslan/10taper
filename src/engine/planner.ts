@@ -283,7 +283,7 @@ function extractCodeTokenRanges(
   const pattern = /[A-Za-z_$][A-Za-z0-9_$]*|===|!==|=>|==|!=|<=|>=|&&|\|\||\+\+|--|\?\?|\?\./gu
   const ranges: TokenRange[] = []
   for (const match of text.matchAll(pattern)) {
-    const index = match.index
+    const index = match.index ?? 0
     const value = match[0]
     const start = Array.from(text.slice(0, index)).length
     ranges.push({ value, start, end: start + Array.from(value).length })
