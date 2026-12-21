@@ -3043,12 +3043,19 @@ function PracticeExperience() {
                 running,
               )
               const remainingMs = Math.max(0, activeBlock.targetMs - blockMs)
-              const focusTokens =
-                activeBlock.focusKeys.length > 0
-                  ? activeBlock.focusKeys.join(', ')
-                  : activeBlock.reviewKeys.length > 0
-                    ? `review ${activeBlock.reviewKeys.join(', ')}`
-                    : null
+              const focusParts = [
+                ...(activeBlock.focusKeys.length > 0
+                  ? [activeBlock.focusKeys.join(', ')]
+                  : []),
+                ...(activeBlock.targetWords !== undefined &&
+                activeBlock.targetWords.length > 0
+                  ? [`words: ${activeBlock.targetWords.join(', ')}`]
+                  : []),
+                ...(activeBlock.reviewKeys.length > 0
+                  ? [`review ${activeBlock.reviewKeys.join(', ')}`]
+                  : []),
+              ]
+              const focusTokens = focusParts.length > 0 ? focusParts.join(' · ') : null
               return (
                 <span className="block-phase-label" aria-live="polite">
                   {activeIdx + 1}/{practice.schedule.length} · {activeBlock.label}
