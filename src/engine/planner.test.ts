@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   defaultTargetWpm,
+  evaluatePaceProgression,
   layersFor,
   planNextSession,
   totalMinutes,
@@ -83,6 +84,40 @@ function wordSession(
 }
 
 describe('session planner', () => {
+
+  it('advances target pace only after three clean sessions at target speed', () => {
+    const summaries = [0, 1, 2].map((index) => {
+      const summary = wordSession(`clean-${index}`, NOW - index * 1_000, [])
+      summary.metrics = {
+        ...summary.metrics,
+        firstPassAccuracy: 0.98,
+        netWPM: 60,
+      }
+      return summary
+    })
+    expect(evaluatePaceProgression(summaries, 'natural-en', 60)).toMatchObject({
+      action: 'advance',
+      recommendedWpm: 62,
+    })
+  })
+
+  it('eases target pace after three consecutive sessions below the accuracy floor', () => {
+    const summaries = [0, 1, 2].map((index) => {
+      const summary = wordSession(`rough-${index}`, NOW - index * 1_000, [7])
+      summary.metrics = {
+        ...summary.metrics,
+        firstPassAccuracy: 0.92,
+        netWPM: 50,
+      }
+      return summary
+    })
+    expect(evaluatePaceProgression(summaries, 'natural-en', 60)).toMatchObject({
+      action: 'ease',
+      recommendedWpm: 54,
+    })
+  })
+
+
 
   it('targets repeatedly difficult words from recent completed sessions', () => {
     const summaries = [
