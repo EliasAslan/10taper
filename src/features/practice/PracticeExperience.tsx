@@ -2163,26 +2163,9 @@ function PracticeExperience() {
   const runProfile =
     practiceProfiles.find((profile) => profile.id === practice.plan.profileId) ??
     activeProfile
-  // Live clock = active typing time (pauses excluded), matching the summary.
-  const lastEventAt = practice.state.lastEventAt
-  const liveTail =
-    running && lastEventAt !== null
-      ? Math.min(
-          practice.state.pauseThresholdMs,
-          Math.max(0, clock - lastEventAt),
-        )
-      : 0
-  const elapsedMs =
-    practice.state.startedAt === null ? 0 : practice.state.activeMs + liveTail
-  const liveMinutes = elapsedMs / 60_000
-  const correctUnits = Math.max(
-    0,
-    practice.state.position - (practice.state.phase === 'error' ? 1 : 0),
-  )
-  const liveWpm =
-    liveMinutes > 0.05
-      ? correctUnits / 5 / liveMinutes
-      : 0
+  // Keep the live "Net pace" definition identical to the saved net WPM:
+  // completed units divided by wall-clock time, including pauses.
+  const liveWpm = computeLiveNetWpm(practice.state, clock, running)
   const errorPosition = practice.state.position - 1
   const wrongCharacter =
     practice.state.phase === 'error'
