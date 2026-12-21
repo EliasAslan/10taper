@@ -286,10 +286,10 @@ export function rankDifficultWords(
 
     let start = 0
     while (start < reached) {
-      while (start < reached && /\\s/u.test(units[start] ?? '')) start += 1
+      while (start < reached && /\s/u.test(units[start] ?? '')) start += 1
       if (start >= reached) break
       let end = start
-      while (end < reached && !/\\s/u.test(units[end] ?? '')) end += 1
+      while (end < reached && !/\s/u.test(units[end] ?? '')) end += 1
       const word = units.slice(start, end).join('')
       if (word.length >= 2 && word.length <= 24) {
         let errorCount = 0
