@@ -83,7 +83,7 @@ type RecordedEvent =
   actualCode, layer, fromDeadKey,
   attemptIndexAtPosition,
   firstAttempt: true,
-  repairLatencyMs?: number   // filled when the position is finally correct
+  repairLatencyMs?: number   // pause-adjusted; filled when the position is finally correct
 }
 ```
 
@@ -139,8 +139,8 @@ Invariants:
 | `D` | Correction backspaces that removed a pending error. |
 | `I` | Idle backspaces. |
 | `B` | Blocked character attempts in `error`. |
-| `T_wall` | Minutes from first keystroke to final correct unit, including corrections but excluding recorded pauses. |
-| `T_active` | Minutes of intervals ≤ 1000 ms; longer gaps are not active typing time. |
+| `T_wall` | Minutes from first keystroke to final correct unit, including corrections; explicit pauses and time beyond the five-second inactivity grace period are excluded. |
+| `T_active` | Minutes of intervals ≤ 1000 ms; longer gaps are not active typing time, even if they remain inside the five-second WPM grace period. |
 | `targetTime` | `60000 / (5 × targetWPM)` ms per unit. At 60 WPM: 200 ms. |
 
 ### 4.2 Session formulas
@@ -175,10 +175,10 @@ Notes:
 For each position with at least one error:
 
 ```
-repairLatency = time of final correct insertion − time of first wrong insertion
+repairLatency = time of final correct insertion − time of first wrong insertion − overlapping recorded pause time
 ```
 
-Report median and p90. `errorTimeShare = sum(repairLatency) / T_wall`, valid because errors are sequential (one pending at a time).
+Report median and p90. `errorTimeShare = sum(pause-adjusted repairLatency) / T_wall`, valid because errors are sequential (one pending at a time). The engine treats gaps over five seconds as pauses but charges the first five seconds to net WPM; the UI auto-pauses at that same threshold.
 
 ### 4.4 Worked example
 
