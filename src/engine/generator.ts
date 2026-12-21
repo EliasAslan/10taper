@@ -557,6 +557,7 @@ function groupWeight(
     reviewKeys: readonly string[]
     bigrams: readonly string[]
     targetWords?: readonly string[]
+    targetTerms?: readonly string[]
   },
   deficitBoost: number,
   fatiguedHand: 'left' | 'right' | null,
@@ -565,7 +566,7 @@ function groupWeight(
     block.focusKeys.length > 0 ||
     block.reviewKeys.length > 0 ||
     block.bigrams.length > 0 ||
-    (block.targetWords !== undefined && block.targetWords.length > 0)
+    ((block.targetWords?.length ?? 0) > 0 || (block.targetTerms?.length ?? 0) > 0)
 
   // Base weight: in warm-up / flow blocks (no focus targets), heavily favor
   // familiar Band 1 & 2 fluency units over Band 3 unfamiliar items.
