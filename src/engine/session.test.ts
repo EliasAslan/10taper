@@ -240,14 +240,30 @@ describe('timing', () => {
     ])
   })
 
-  it('records long gaps as pauses and excludes them from active time', () => {
+  it('keeps a 2.5-second thinking gap in WPM without counting it as active typing', () => {
     const state = replay('ab', [
       insert(1000, 'a'),
       insert(3500, 'b'),
     ])
-    expect(state.events.some((event) => event.kind === 'pause')).toBe(true)
+    expect(state.events.some((event) => event.kind === 'pause')).toBe(false)
     expect(state.activeMs).toBe(0)
-    expect(computeSessionMetrics(state).wallMs).toBe(0)
+    expect(computeSessionMetrics(state).wallMs).toBe(2500)
+    expect(state.hesitations).toContainEqual({
+      position: 1,
+      ms: 2500,
+      reason: 'tooSlow',
+    })
+  })
+
+  it('excludes only time beyond the five-second pause grace period', () => {
+    const state = replay('ab', [
+      insert(1000, 'a'),
+      insert(7500, 'b'),
+    ])
+    const pause = state.events.find((event) => event.kind === 'pause')
+    expect(pause).toMatchObject({ durationMs: 1500 })
+    expect(state.activeMs).toBe(0)
+    expect(computeSessionMetrics(state).wallMs).toBe(5000)
   })
 
   it('excludes recorded pauses from error repair latency and error time share', () => {
