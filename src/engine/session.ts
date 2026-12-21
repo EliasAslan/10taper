@@ -1,4 +1,5 @@
 import { computeSessionMetrics } from './metrics'
+import { DEFAULT_PAUSE_THRESHOLD_MS } from './types'
 import type {
   BackspaceInput,
   InsertInput,
@@ -22,7 +23,7 @@ import type {
  */
 export function createSession(config: SessionConfig): SessionState {
   const units = Array.from(config.target)
-  const pauseThresholdMs = config.pauseThresholdMs ?? 1000
+  const pauseThresholdMs = config.pauseThresholdMs ?? DEFAULT_PAUSE_THRESHOLD_MS
 
   return {
     target: units,
@@ -226,16 +227,16 @@ function advanceClock(state: SessionState, t: number): void {
   if (state.lastEventAt !== null) {
     const delta = t - state.lastEventAt
     if (delta > 0) {
-      if (delta <= state.pauseThresholdMs) {
+      if (delta <= 1000) {
         state.activeMs += delta
-      } else {
+      } else if (delta > state.pauseThresholdMs) {
         state.seq += 1
         state.events.push({
           kind: 'pause',
           seq: state.seq,
           t,
           position: state.position,
-          durationMs: delta,
+          durationMs: delta - state.pauseThresholdMs,
         })
       }
     }
@@ -277,7 +278,7 @@ function applyBlur(state: SessionState, t: number): SessionState {
   const next = cloneState(state)
   if (next.lastEventAt !== null) {
     const delta = t - next.lastEventAt
-    if (delta > 0 && delta <= next.pauseThresholdMs) next.activeMs += delta
+    if (delta > 0 && delta <= 1000) next.activeMs += delta
   }
   next.lastEventAt = null
   next.timing.pendingDeadKey = null
