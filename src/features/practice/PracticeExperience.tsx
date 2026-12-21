@@ -107,6 +107,7 @@ interface PracticeRun {
 
 const FLOW_RADIUS = 2
 const FLOW_WORD_GAP = 1
+const INACTIVITY_PAUSE_MS = 5_000
 
 function messageFrom(error: unknown): string {
   return error instanceof Error ? error.message : 'An unexpected error occurred.'
@@ -216,6 +217,7 @@ function PracticeExperience() {
   const [settings, setSettings] = useState<AppSettings | null>(null)
   const [practice, setPractice] = useState<PracticeRun | null>(null)
   const [paused, setPaused] = useState(false)
+  const [autoPaused, setAutoPaused] = useState(false)
   const [clock, setClock] = useState(0)
   const [appError, setAppError] = useState<string | null>(null)
   const [sessionMode, setSessionMode] = useState<SessionMode>('time')
@@ -260,6 +262,8 @@ function PracticeExperience() {
   const storageRef = useRef<StorageAdapter | null>(null)
   const practiceRef = useRef<PracticeRun | null>(null)
   const adapterRef = useRef<InputAdapter | null>(null)
+  const inactivityTimerRef = useRef<number | null>(null)
+  const inactivityPausedRef = useRef(false)
   const saveInFlight = useRef(false)
   const practiceRequest = useRef(0)
   const draftEventsRef = useRef<InputEvent[]>([])
@@ -286,6 +290,12 @@ function PracticeExperience() {
   }
 
   const stopInput = (): void => {
+    if (inactivityTimerRef.current !== null) {
+      window.clearTimeout(inactivityTimerRef.current)
+      inactivityTimerRef.current = null
+    }
+    inactivityPausedRef.current = false
+    setAutoPaused(false)
     const adapter = adapterRef.current
     adapterRef.current = null
     if (adapter !== null) adapter.stop()
@@ -804,8 +814,45 @@ function PracticeExperience() {
   const startInput = (resume = false): void => {
     if (adapterRef.current !== null) return
     const adapter = createAdapter({
-      onEvent: (event) => handleNormalizedEvent(event),
+      onEvent: (event) => {
+        if (inactivityTimerRef.current !== null) {
+          window.clearTimeout(inactivityTimerRef.current)
+          inactivityTimerRef.current = null
+        }
+        // The first keystroke after an inactivity pause resumes the same run.
+        if (inactivityPausedRef.current && event.kind !== 'focus') {
+          inactivityPausedRef.current = false
+          setAutoPaused(false)
+          handleNormalizedEvent({ kind: 'focus', t: event.t })
+        }
+        handleNormalizedEvent(event)
+        if (
+          (event.kind === 'insert' || event.kind === 'deadKey' || event.kind === 'backspace') &&
+          practiceRef.current?.state.startedAt !== null &&
+          practiceRef.current?.state.phase !== 'finished'
+        ) {
+          inactivityTimerRef.current = window.setTimeout(() => {
+            inactivityTimerRef.current = null
+            const current = practiceRef.current
+            if (
+              current === null ||
+              current.state.startedAt === null ||
+              current.state.phase === 'finished' ||
+              inactivityPausedRef.current ||
+              adapterRef.current !== adapter
+            ) return
+            inactivityPausedRef.current = true
+            setAutoPaused(true)
+            handleNormalizedEvent({
+              kind: 'blur',
+              t: performance.now(),
+            })
+          }, INACTIVITY_PAUSE_MS)
+        }
+      },
       onEscape: (t) => {
+        inactivityPausedRef.current = false
+        setAutoPaused(false)
         handleNormalizedEvent({ kind: 'blur', t }, { explicitPause: true })
         stopInput()
       },
