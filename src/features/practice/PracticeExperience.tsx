@@ -16,6 +16,7 @@ import {
   DEFAULT_PAUSE_THRESHOLD_MS,
   createSession,
   deriveLearningState,
+  evaluatePaceProgression,
   describeKeystroke,
   finishSession,
   fingerFor,
@@ -478,14 +479,19 @@ function PracticeExperience() {
       now,
     })
     const learningState = deriveLearningState(history, profile.id, now)
-    const nextGuardrail = needsAccuracyGuardrail(nextSnapshot.summaries, profile.id)
+    const nextPace = evaluatePaceProgression(
+      nextSnapshot.summaries,
+      profile.id,
+      profile.targetWpm,
+    )
     setNextPlan(
       planNextSession({
         profile: stats,
         kind: profile.kind,
         now,
         seed: seedFromString(`${profile.id}|${now}|next`),
-        targetWpm: effectiveTarget(profile.targetWpm, nextGuardrail),
+        targetWpm: nextPace.recommendedWpm,
+        paceReason: nextPace.reason,
         learningState,
         summaries: nextSnapshot.summaries,
       }),
@@ -940,13 +946,18 @@ function PracticeExperience() {
         snapshot.summaries,
         profile.id,
       )
-      const effectiveTargetWpm = effectiveTarget(profile.targetWpm, guardrailActive)
+      const paceDecision = evaluatePaceProgression(
+        snapshot.summaries,
+        profile.id,
+        profile.targetWpm,
+      )
       const plan = planNextSession({
         profile: stats,
         kind: profile.kind,
         now,
         seed,
-        targetWpm: effectiveTargetWpm,
+        targetWpm: paceDecision.recommendedWpm,
+        paceReason: paceDecision.reason,
         learningState,
         summaries: snapshot.summaries,
       })
@@ -1406,12 +1417,18 @@ function PracticeExperience() {
       })
       const learningState = deriveLearningState(history, profile.id, now)
       const guardrailActive = needsAccuracyGuardrail(snapshot.summaries, profile.id)
+      const paceDecision = evaluatePaceProgression(
+        snapshot.summaries,
+        profile.id,
+        profile.targetWpm,
+      )
       const plan = planNextSession({
         profile: stats,
         kind: profile.kind,
         now,
         seed: draft.exercise.seed,
-        targetWpm: effectiveTarget(profile.targetWpm, guardrailActive),
+        targetWpm: paceDecision.recommendedWpm,
+        paceReason: paceDecision.reason,
         learningState,
         summaries: snapshot.summaries,
       })
