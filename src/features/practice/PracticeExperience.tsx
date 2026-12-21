@@ -2365,9 +2365,20 @@ function PracticeExperience() {
   }
   return (
     <main
-      className={`app-shell practice-shell${minimal && !complete ? ' is-minimal' : ''}${paused && !complete ? ' is-paused' : ''}${isActivelyTyping ? ' is-typing' : ''}`}
+      className={`app-shell practice-shell${minimal && !complete ? ' is-minimal' : ''}${paused && !complete ? ' is-paused' : ''}${isActivelyTyping ? ' is-typing' : ''}${practice.drillLabel !== undefined && !complete ? ' is-drill' : ''}`}
       data-session-kind={runKind}
     >
+      {practice.drillLabel !== undefined && !complete && (
+        <div className="drill-hero" aria-label="Targeted drill">
+          <div className="drill-hero-copy">
+            <span className="drill-hero-kicker">TARGETED DRILL</span>
+            <strong>{practice.drillLabel}</strong>
+          </div>
+          <span className="drill-hero-elapsed" aria-label="Drill time elapsed">
+            {formatTime(metrics.activeMs)}
+          </span>
+        </div>
+      )}
       {!minimal && !complete && (
         <header className="practice-controls">
           <button
