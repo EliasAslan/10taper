@@ -26,6 +26,7 @@ export interface SessionPlanBlock {
   reviewKeys: string[]
   bigrams: string[]
   targetWords?: string[]
+  targetTerms?: string[]
   allowedLayers: AllowedLayer[]
 }
 
@@ -150,15 +151,14 @@ export function planNextSession(input: PlanInput): SessionPlan {
   // Select words from actual recent performance. A word is difficult when
   // it repeatedly contains a first-pass error or unusually slow transitions.
   // Recency weighting lets the plan adapt when the user's skill changes.
-  const targetWords =
-    input.kind === 'natural'
-      ? rankDifficultWords(
-          input.summaries ?? [],
-          input.profile.profileId,
-          input.profile.profileMedianMs,
-          4,
-        )
-      : []
+  const rankedTerms = rankDifficultTerms(
+    input.summaries ?? [],
+    input.profile.profileId,
+    input.profile.profileMedianMs,
+    4,
+  ).filter((term) => isTypeable(term, allowedLayers))
+  const targetWords = input.kind === 'natural' ? rankedTerms : []
+  const targetTerms = input.kind === 'code' ? rankedTerms : []
 
   const notes: string[] = []
   if (input.paceReason) notes.push(input.paceReason)
@@ -176,6 +176,9 @@ export function planNextSession(input: PlanInput): SessionPlan {
   }
   if (targetWords.length > 0) {
     notes.push(`Reinforcing recent difficult words: ${targetWords.join(', ')}.`)
+  }
+  if (targetTerms.length > 0) {
+    notes.push(`Revisiting difficult code tokens: ${targetTerms.join(', ')}.`)
   }
   if (reviewKeys.length > 0) {
     notes.push(`Due for review: ${reviewKeys.join(', ')}.`)
@@ -195,6 +198,7 @@ export function planNextSession(input: PlanInput): SessionPlan {
           reviewKeys: [],
           bigrams: filterBigrams(allBigrams, focusKeys.slice(0, 1)),
           ...(targetWords.length > 0 ? { targetWords: targetWords.slice(0, 2) } : {}),
+          ...(targetTerms.length > 0 ? { targetTerms: targetTerms.slice(0, 2) } : {}),
           allowedLayers,
         }
       case 'focusB':
@@ -204,6 +208,7 @@ export function planNextSession(input: PlanInput): SessionPlan {
           reviewKeys: [],
           bigrams: filterBigrams(allBigrams, focusKeys.slice(1, 2)),
           ...(targetWords.length > 2 ? { targetWords: targetWords.slice(2, 4) } : {}),
+          ...(targetTerms.length > 2 ? { targetTerms: targetTerms.slice(2, 4) } : {}),
           allowedLayers,
         }
       case 'integration':
@@ -213,6 +218,7 @@ export function planNextSession(input: PlanInput): SessionPlan {
           reviewKeys,
           bigrams: allBigrams,
           ...(targetWords.length > 0 ? { targetWords } : {}),
+          ...(targetTerms.length > 0 ? { targetTerms } : {}),
           allowedLayers,
         }
       case 'warmup':
@@ -255,7 +261,7 @@ interface WordDifficulty {
  * included only when multiple transitions are clearly slower than the user's
  * own profile median. The newest sessions carry the most weight.
  */
-export function rankDifficultWords(
+export function rankDifficultTerms(
   summaries: readonly SessionSummary[],
   profileId: string,
   baselineMedianMs: number | null,
