@@ -18,7 +18,11 @@ import {
 } from '../../engine'
 import {
   ErrorBreakdownCard,
+  ErrorContextsCard,
+  ErrorOverviewBanner,
   SessionTimelineChart,
+  TopMissedKeysCard,
+  TopMissedWordsCard,
 } from '../stats/ErrorAnalysisCharts'
 import { MOTION_EASE, prefersReducedMotion } from '../../ui/motion'
 
@@ -521,56 +525,65 @@ export function CompletionSummary({
           targetWpm={currentPlan.targetWpm}
         />
         {wrongEvents.length > 0 && (
-          <ErrorBreakdownCard breakdown={errorBreakdown} />
+          <>
+            <ErrorOverviewBanner
+              report={sessionErrorReport}
+              onStartRecommendedDrill={
+                onStartDrill !== undefined && sessionErrorReport.recommendedDrill !== null
+                  ? (prescription) => onStartDrill({
+                      focusKeys: prescription.focusKeys,
+                      bigrams: prescription.bigrams,
+                      targetWords: prescription.targetWords,
+                      label: prescription.label,
+                    })
+                  : undefined
+              }
+            />
+            <ErrorBreakdownCard breakdown={errorBreakdown} />
+            <div className="analytics-two-col">
+              <TopMissedKeysCard
+                items={sessionErrorReport.topMissedKeys}
+                onDrillKey={
+                  onStartDrill !== undefined
+                    ? (key) => onStartDrill({ focusKeys: [key], label: `Drill "${formatKeyLabel(key)}"` })
+                    : undefined
+                }
+              />
+              <TopMissedWordsCard
+                items={sessionErrorReport.topMissedWords}
+                onDrillWord={
+                  onStartDrill !== undefined
+                    ? (entry) => onStartDrill({
+                        focusKeys: entry.missedChars,
+                        targetWords: [entry.word],
+                        label: `Word drill: ${entry.word}`,
+                      })
+                    : undefined
+                }
+              />
+              <ErrorContextsCard
+                items={sessionErrorReport.topErrorContexts}
+                onDrillContext={
+                  onStartDrill !== undefined
+                    ? (entry) => onStartDrill({
+                        focusKeys: [entry.expectedChar],
+                        bigrams: [entry.bigram],
+                        label: `Transition drill: ${entry.bigram}`,
+                      })
+                    : undefined
+                }
+              />
+            </div>
+          </>
         )}
       </div>
 
       <div className="summary-details-grid">
         <section className="summary-panel" aria-label="Errors and slow transitions">
           <h2>Mistakes and slow transitions</h2>
-          {topErrorKeys.length === 0 ? (
-            <p className="summary-empty">Clean session — zero errors</p>
-          ) : (
-            <>
-              <ul className="summary-chip-list">
-                {topErrorKeys.map(([key, count]) => (
-                  <li key={key}>
-                    <code>{formatKeyLabel(key)}</code>
-                    <span>{count}×</span>
-                  </li>
-                ))}
-              </ul>
-              {topConfusions.length > 0 && (
-                <>
-                  <h3>Mix-ups</h3>
-                  <ul className="summary-chip-list">
-                    {topConfusions.map((pair) => (
-                      <li key={`${pair.actual}-${pair.expected}`}>
-                        <span>
-                          Typed <code>{formatKeyLabel(pair.actual)}</code> for{' '}
-                          <code>{formatKeyLabel(pair.expected)}</code>
-                        </span>
-                        <span>{pair.count}×</span>
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              )}
-              {sessionErrorReport.topMissedWords.length > 0 && (
-                <>
-                  <h3>Missed words</h3>
-                  <ul className="summary-chip-list">
-                    {sessionErrorReport.topMissedWords.map((item) => (
-                      <li key={item.word}>
-                        <code>{item.word}</code>
-                        <span>{item.count}×</span>
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              )}
-            </>
-          )}
+          <p className="summary-note">
+            The analysis above ranks mistakes by their frequency relative to how often each key or transition appeared.
+          </p>
 
           {slowestPairs.length > 0 && (
             <>
