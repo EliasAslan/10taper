@@ -48,6 +48,8 @@ export interface SessionPlan {
   bigrams: string[]
   notes: string[]
   paceReason?: string
+  /** User-configured baseline, used to distinguish adaptation from a settings change. */
+  configuredTargetWpm?: number
 }
 
 export interface PlanInput {
@@ -60,6 +62,7 @@ export interface PlanInput {
   /** Recent completed runs used to select difficult words, not just weak keys. */
   summaries?: readonly SessionSummary[]
   paceReason?: string | null
+  configuredTargetWpm?: number
 }
 
 const BLOCKS: ReadonlyArray<{ kind: BlockKind; minutes: number }> = [
@@ -246,6 +249,7 @@ export function planNextSession(input: PlanInput): SessionPlan {
     bigrams: allBigrams,
     notes,
     ...(input.paceReason ? { paceReason: input.paceReason } : {}),
+    configuredTargetWpm: input.configuredTargetWpm ?? input.targetWpm ?? defaultTargetWpm(input.kind),
   }
 }
 
@@ -524,5 +528,6 @@ export function planTargetedDrill(input: TargetedDrillInput): SessionPlan {
     reviewKeys: [],
     bigrams: validBigrams,
     notes: ['Interleaved targeted micro-drill.'],
+    configuredTargetWpm: targetWpm,
   }
 }
