@@ -1110,6 +1110,8 @@ export function buildErrorReport(
   const totalSessions = summaries.length
   return {
     totalErrors,
+    totalCharacters,
+    errorsPer100Chars: totalCharacters > 0 ? (totalErrors / totalCharacters) * 100 : 0,
     totalSessions,
     sessionsWithErrors,
     cleanSessions: Math.max(0, totalSessions - sessionsWithErrors),
