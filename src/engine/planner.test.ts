@@ -7,6 +7,7 @@ import {
 } from './planner'
 import { DEFAULTS, reduceStats, type KeyStats, type ProfileStats } from './stats'
 import type { ProfileLearningState } from './adaptation'
+import type { SessionSummary } from './types'
 
 const NOW = 1_700_000_000_000
 
@@ -41,7 +42,82 @@ function profile(keys: KeyStats[], bigrams: ProfileStats['bigrams'] = []): Profi
   }
 }
 
+
+function wordSession(
+  id: string,
+  startedAtEpoch: number,
+  errorPositions: number[],
+): SessionSummary {
+  const target = 'alpha beta gamma'
+  return {
+    id,
+    profileId: 'natural-en',
+    kind: 'natural',
+    contentId: 'natural-en',
+    contentVersion: '1',
+    exerciseHash: id,
+    seed: 1,
+    startedAtEpoch,
+    durationMs: 30_000,
+    activeMs: 30_000,
+    target,
+    reachedUnits: target.length,
+    completed: true,
+    metrics: {} as SessionSummary['metrics'],
+    errors: errorPositions.map((position, index) => ({
+      kind: 'insertWrong' as const,
+      seq: index + 1,
+      t: index + 1,
+      position,
+      expectedChar: target[position]!,
+      actualChar: 'x',
+      actualCode: 'KeyX',
+      layer: 'base' as const,
+      attemptIndexAtPosition: 1,
+      fromDeadKey: false,
+      firstAttempt: true,
+    })),
+    samples: [],
+    hesitations: [],
+  }
+}
+
 describe('session planner', () => {
+
+  it('targets repeatedly difficult words from recent completed sessions', () => {
+    const summaries = [
+      wordSession('one', NOW - 2_000, [7]),
+      wordSession('two', NOW - 1_000, [8]),
+      wordSession('three', NOW, [7]),
+    ]
+    const plan = planNextSession({
+      profile: profile([]),
+      kind: 'natural',
+      now: NOW,
+      seed: 21,
+      summaries,
+    })
+
+    expect(plan.notes.join(' ')).toContain('beta')
+    expect(plan.blocks.find((block) => block.kind === 'focusA')?.targetWords)
+      .toContain('beta')
+    expect(plan.blocks.find((block) => block.kind === 'integration')?.targetWords)
+      .toContain('beta')
+  })
+
+  it('does not invent word targets without repeated evidence', () => {
+    const plan = planNextSession({
+      profile: profile([]),
+      kind: 'natural',
+      now: NOW,
+      seed: 22,
+      summaries: [wordSession('clean', NOW, [])],
+    })
+
+    expect(plan.blocks.every((block) => block.targetWords === undefined)).toBe(true)
+  })
+
+
   it('uses the documented 2/3/3/4/2 block structure', () => {
     const plan = planNextSession({
       profile: profile([]),
