@@ -48,13 +48,15 @@ function wordSession(
   id: string,
   startedAtEpoch: number,
   errorPositions: number[],
+  profileId = 'natural-en',
+  kind: SessionSummary['kind'] = 'natural',
+  target = 'alpha beta gamma',
 ): SessionSummary {
-  const target = 'alpha beta gamma'
   return {
     id,
-    profileId: 'natural-en',
-    kind: 'natural',
-    contentId: 'natural-en',
+    profileId,
+    kind,
+    contentId: profileId,
     contentVersion: '1',
     exerciseHash: id,
     seed: 1,
@@ -137,6 +139,46 @@ describe('session planner', () => {
     expect(plan.blocks.find((block) => block.kind === 'focusA')?.targetWords)
       .toContain('beta')
     expect(plan.blocks.find((block) => block.kind === 'integration')?.targetWords)
+      .toContain('beta')
+  })
+
+  it('targets difficult code tokens inside curated snippets', () => {
+    const summaries = [
+      wordSession('code-one', NOW - 2_000, [1], 'code-js', 'code', 'const value = 1;'),
+      wordSession('code-two', NOW - 1_000, [2], 'code-js', 'code', 'const value = 1;'),
+      wordSession('code-three', NOW, [1], 'code-js', 'code', 'const value = 1;'),
+    ]
+    const plan = planNextSession({
+      profile: { ...profile([]), profileId: 'code-js' },
+      kind: 'code',
+      now: NOW,
+      seed: 23,
+      summaries,
+    })
+
+    expect(plan.blocks.find((block) => block.kind === 'focusA')?.targetTerms)
+      .toContain('const')
+    expect(plan.notes.join(' ')).toContain('code tokens')
+  })
+
+  it('targets words that repeatedly contain unusually slow transitions', () => {
+    const summaries = [0, 1, 2].map((index) => {
+      const summary = wordSession(`slow-${index}`, NOW - index * 1_000, [])
+      summary.samples = [
+        { from: 0, to: 7, ms: 400 },
+        { from: 7, to: 8, ms: 420 },
+      ]
+      return summary
+    })
+    const plan = planNextSession({
+      profile: profile([]),
+      kind: 'natural',
+      now: NOW,
+      seed: 24,
+      summaries,
+    })
+
+    expect(plan.blocks.find((block) => block.kind === 'focusA')?.targetWords)
       .toContain('beta')
   })
 
