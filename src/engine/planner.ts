@@ -281,11 +281,17 @@ function extractCodeTokenRanges(
 ): TokenRange[] {
   const text = units.slice(0, reached).join('')
   const pattern = /[A-Za-z_$][A-Za-z0-9_$]*|===|!==|=>|==|!=|<=|>=|&&|\|\||\+\+|--|\?\?|\?\./gu
+  const offsetToUnit = new Map<number, number>()
+  let utf16Offset = 0
+  for (let position = 0; position < reached; position += 1) {
+    offsetToUnit.set(utf16Offset, position)
+    utf16Offset += units[position]?.length ?? 0
+  }
   const ranges: TokenRange[] = []
   for (const match of text.matchAll(pattern)) {
     const index = match.index ?? 0
     const value = match[0]
-    const start = Array.from(text.slice(0, index)).length
+    const start = offsetToUnit.get(index) ?? index
     ranges.push({ value, start, end: start + Array.from(value).length })
   }
   return ranges
@@ -311,7 +317,7 @@ export function rankDifficultTerms(
   const recent = summaries
     .filter((summary) => summary.profileId === profileId && summary.completed)
     .slice()
-    .sort((a, b) => b.startedAtEpoch - a.startedAtEpoch)
+    .sort((a, b) => b.startedAtEpoch - a.startedAtEpoch || a.id.localeCompare(b.id))
     .slice(0, 12)
     .reverse()
   const scores = new Map<string, WordDifficulty>()
