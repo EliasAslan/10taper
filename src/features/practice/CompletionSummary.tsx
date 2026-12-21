@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { useLayoutEffect, useMemo, useRef } from 'react'
 import gsap from 'gsap'
 import {
   buildErrorReport,
@@ -93,14 +93,9 @@ export function CompletionSummary({
   onPracticeAgain,
   onStartDrill,
 }: CompletionSummaryProps) {
-  const primaryActionRef = useRef<HTMLButtonElement | null>(null)
   const rootRef = useRef<HTMLElement | null>(null)
   const wpmValueRef = useRef<HTMLElement | null>(null)
   const accValueRef = useRef<HTMLElement | null>(null)
-
-  useEffect(() => {
-    primaryActionRef.current?.focus()
-  }, [])
 
   useLayoutEffect(() => {
     const root = rootRef.current
@@ -315,6 +310,7 @@ export function CompletionSummary({
       ref={rootRef}
       className="completion"
       aria-labelledby="completion-title"
+      tabIndex={-1}
     >
       <div className="completion-top-row">
         <div className="completion-heading">
@@ -343,7 +339,6 @@ export function CompletionSummary({
             Back to setup
           </button>
           <button
-            ref={primaryActionRef}
             className="primary-button"
             type="button"
             onClick={onPracticeAgain}
