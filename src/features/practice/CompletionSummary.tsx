@@ -253,39 +253,17 @@ export function CompletionSummary({
       .slice(0, 3)
   }, [samples, target])
 
-  const { topErrorKeys, topConfusions } = useMemo(() => {
+  const topErrorKeys = useMemo(() => {
     const errorsByKey = new Map<string, number>()
-    const confusionCounts = new Map<
-      string,
-      { expected: string; actual: string; count: number }
-    >()
-
     for (const event of wrongEvents) {
       errorsByKey.set(
         event.expectedChar,
         (errorsByKey.get(event.expectedChar) ?? 0) + 1,
       )
-      const pairKey = `${event.actualChar}\u0000${event.expectedChar}`
-      const existing = confusionCounts.get(pairKey)
-      if (existing === undefined) {
-        confusionCounts.set(pairKey, {
-          actual: event.actualChar,
-          expected: event.expectedChar,
-          count: 1,
-        })
-      } else {
-        existing.count += 1
-      }
     }
-
-    return {
-      topErrorKeys: [...errorsByKey.entries()]
-        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-        .slice(0, 6),
-      topConfusions: [...confusionCounts.values()]
-        .sort((a, b) => b.count - a.count)
-        .slice(0, 6),
-    }
+    return [...errorsByKey.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .slice(0, 6)
   }, [wrongEvents])
 
   const pauseMs = Math.max(0, metrics.wallMs - metrics.activeMs)
