@@ -88,6 +88,29 @@ describe('engine analysis', () => {
     expect(breakdown.counts.oppositeHand).toBe(1)
   })
 
+  it('does not label an opposite-hand mistake as a same-finger sequence', () => {
+    const error = makeError({
+      position: 1,
+      expectedChar: 'e',
+      actualChar: 'l',
+      actualCode: 'KeyL',
+    })
+    const breakdown = classifyErrors([error], 'de')
+    expect(breakdown.counts.oppositeHand).toBe(1)
+    expect(breakdown.counts.sameFingerSequence).toBe(0)
+  })
+
+  it('uses same-finger sequence only when the mistaken key uses that same finger', () => {
+    const error = makeError({
+      position: 1,
+      expectedChar: 'e',
+      actualChar: 'c',
+      actualCode: 'KeyC',
+    })
+    const breakdown = classifyErrors([error], 'de')
+    expect(breakdown.counts.sameFingerSequence).toBe(1)
+  })
+
   it('builds a compact sparse confusion matrix', () => {
     const errors = [
       makeError({ expectedChar: 'e', actualChar: 'r', actualCode: 'KeyR' }),
