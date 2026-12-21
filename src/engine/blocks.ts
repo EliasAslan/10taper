@@ -97,11 +97,11 @@ export function blockGoalSummary(
             ? `Rebuilding ${targetLabel} (${targets}) with clean first-pass typing.`
             : 'Building clean first-pass rhythm on primary material.'
     case 'focusB':
-      return keys !== '' && words !== ''
-        ? `Secondary weak key (${keys}) and difficult words (${words}) with balanced hand alternation.`
+      return keys !== '' && targets !== ''
+        ? `Secondary weak key (${keys}) and ${targetLabel} (${targets}) with balanced hand alternation.`
         : keys !== ''
           ? `Secondary weak key (${keys}) with balanced hand alternation.`
-          : words !== ''
+          : targets !== ''
             ? `Reinforcing ${targetLabel} (${targets}) with balanced rhythm.`
             : 'Reinforcing balanced hand alternation and accuracy.'
     case 'integration':
