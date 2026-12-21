@@ -459,7 +459,7 @@ export function CompletionSummary({
                 <span className="block-breakdown-name">
                   {stage.index + 1}. {stage.label}
                 </span>
-                <strong>{formatMetric(stage.netWPM, 1)} WPM</strong>
+                <strong>{formatMetric(stage.netWPM, 1)} active WPM</strong>
                 <span className="block-breakdown-meta">
                   {formatMetric(stage.firstPassAccuracy * 100, 1)}% ·{' '}
                   {stage.errors === 0
