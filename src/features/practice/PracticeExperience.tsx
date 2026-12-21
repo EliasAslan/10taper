@@ -140,10 +140,6 @@ function needsAccuracyGuardrail(
   )
 }
 
-function effectiveTarget(targetWpm: number, guardrailActive: boolean): number {
-  return guardrailActive ? Math.max(20, Math.round(targetWpm * 0.9)) : targetWpm
-}
-
 function includeBuiltinProfiles(settings: AppSettings): AppSettings {
   const builtins = defaultSettings().profiles
   const existing = new Set(settings.profiles.map((profile) => profile.id))
