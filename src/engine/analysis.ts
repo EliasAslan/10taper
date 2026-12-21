@@ -802,7 +802,7 @@ export function buildErrorReport(
         keyOpportunityMap.set(char, (keyOpportunityMap.get(char) ?? 0) + 1)
       }
       const prev = units[position - 1]
-      if (position > 0 && prev !== undefined && char !== undefined && prev !== '\\n' && char !== '\\n') {
+      if (position > 0 && prev !== undefined && char !== undefined && prev !== '\n' && char !== '\n') {
         const bigram = `${prev}${char}`
         contextOpportunityMap.set(bigram, (contextOpportunityMap.get(bigram) ?? 0) + 1)
       }
