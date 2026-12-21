@@ -250,6 +250,27 @@ describe('timing', () => {
     expect(computeSessionMetrics(state).wallMs).toBe(0)
   })
 
+  it('excludes recorded pauses from error repair latency and error time share', () => {
+    const started = replay('ab', [
+      insert(1000, 'a'),
+      insert(1100, 'x'),
+    ])
+    const blurred = applyInput(started, { kind: 'blur', t: 1200 })
+    const focused = applyInput(blurred, { kind: 'focus', t: 5200 })
+    const corrected = applyInput(focused, backspace(5300))
+    const finished = applyInput(corrected, insert(5400, 'b'))
+
+    const wrong = finished.events.find((event) => event.kind === 'insertWrong')
+    const correction = finished.events.find((event) => event.kind === 'correctBackspace')
+    expect(wrong).toMatchObject({ repairLatencyMs: 300 })
+    expect(correction).toMatchObject({ cycleMs: 200 })
+
+    const metrics = computeSessionMetrics(finished)
+    expect(metrics.wallMs).toBe(400)
+    expect(metrics.repairLatencyMedianMs).toBe(300)
+    expect(metrics.errorTimeShare).toBeCloseTo(0.75, 10)
+  })
+
   it('records blur duration as a pause and excludes it from active time', () => {
     const started = replay('ab', [insert(1000, 'a')])
     const blurred = applyInput(started, { kind: 'blur', t: 1100 })
