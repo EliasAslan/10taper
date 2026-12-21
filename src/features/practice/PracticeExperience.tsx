@@ -126,6 +126,21 @@ function formatMetric(value: number, digits = 0): string {
   return Number.isFinite(value) ? value.toFixed(digits) : '0'
 }
 
+function currentAdaptiveTargetWpm(
+  sessions: DatabaseSnapshot['sessions'],
+  profileId: string,
+  configuredTargetWpm: number,
+): number {
+  const latest = sessions
+    .filter((session) => session.meta.profileId === profileId)
+    .slice()
+    .sort((a, b) => b.meta.startedAtEpoch - a.meta.startedAtEpoch)[0]
+  const previousPlan = latest?.plan
+  return previousPlan?.configuredTargetWpm === configuredTargetWpm
+    ? previousPlan.targetWpm
+    : configuredTargetWpm
+}
+
 function needsAccuracyGuardrail(
   summaries: readonly { profileId: string; completed: boolean; startedAtEpoch: number; metrics: { firstPassAccuracy: number } }[],
   profileId: string,
@@ -478,7 +493,11 @@ function PracticeExperience() {
     const nextPace = evaluatePaceProgression(
       nextSnapshot.summaries,
       profile.id,
-      profile.targetWpm,
+      currentAdaptiveTargetWpm(
+        nextSnapshot.sessions,
+        profile.id,
+        profile.targetWpm,
+      ),
     )
     setNextPlan(
       planNextSession({
@@ -487,6 +506,7 @@ function PracticeExperience() {
         now,
         seed: seedFromString(`${profile.id}|${now}|next`),
         targetWpm: nextPace.recommendedWpm,
+        configuredTargetWpm: profile.targetWpm,
         paceReason: nextPace.reason,
         learningState,
         summaries: nextSnapshot.summaries,
@@ -945,7 +965,7 @@ function PracticeExperience() {
       const paceDecision = evaluatePaceProgression(
         snapshot.summaries,
         profile.id,
-        profile.targetWpm,
+        currentAdaptiveTargetWpm(snapshot.sessions, profile.id, profile.targetWpm),
       )
       const plan = planNextSession({
         profile: stats,
@@ -953,6 +973,7 @@ function PracticeExperience() {
         now,
         seed,
         targetWpm: paceDecision.recommendedWpm,
+        configuredTargetWpm: profile.targetWpm,
         paceReason: paceDecision.reason,
         learningState,
         summaries: snapshot.summaries,
@@ -1416,7 +1437,7 @@ function PracticeExperience() {
       const paceDecision = evaluatePaceProgression(
         snapshot.summaries,
         profile.id,
-        profile.targetWpm,
+        currentAdaptiveTargetWpm(snapshot.sessions, profile.id, profile.targetWpm),
       )
       const plan = planNextSession({
         profile: stats,
@@ -1424,6 +1445,7 @@ function PracticeExperience() {
         now,
         seed: draft.exercise.seed,
         targetWpm: paceDecision.recommendedWpm,
+        configuredTargetWpm: profile.targetWpm,
         paceReason: paceDecision.reason,
         learningState,
         summaries: snapshot.summaries,
