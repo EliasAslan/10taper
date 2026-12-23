@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import {
   defaultTargetWpm,
+  evaluatePaceProgression,
   layersFor,
   planNextSession,
   totalMinutes,
 } from './planner'
 import { DEFAULTS, reduceStats, type KeyStats, type ProfileStats } from './stats'
 import type { ProfileLearningState } from './adaptation'
+import type { SessionSummary } from './types'
 
 const NOW = 1_700_000_000_000
 
@@ -41,7 +43,174 @@ function profile(keys: KeyStats[], bigrams: ProfileStats['bigrams'] = []): Profi
   }
 }
 
+
+function wordSession(
+  id: string,
+  startedAtEpoch: number,
+  errorPositions: number[],
+  profileId = 'natural-en',
+  kind: SessionSummary['kind'] = 'natural',
+  target = 'alpha beta gamma',
+): SessionSummary {
+  return {
+    id,
+    profileId,
+    kind,
+    contentId: profileId,
+    contentVersion: '1',
+    exerciseHash: id,
+    seed: 1,
+    startedAtEpoch,
+    durationMs: 30_000,
+    activeMs: 30_000,
+    target,
+    reachedUnits: target.length,
+    completed: true,
+    metrics: {} as SessionSummary['metrics'],
+    errors: errorPositions.map((position, index) => ({
+      kind: 'insertWrong' as const,
+      seq: index + 1,
+      t: index + 1,
+      position,
+      expectedChar: target[position]!,
+      actualChar: 'x',
+      actualCode: 'KeyX',
+      layer: 'base' as const,
+      attemptIndexAtPosition: 1,
+      fromDeadKey: false,
+      firstAttempt: true,
+    })),
+    samples: [],
+    hesitations: [],
+  }
+}
+
 describe('session planner', () => {
+
+  it('advances target pace only after three clean sessions at target speed', () => {
+    const summaries = [0, 1, 2].map((index) => {
+      const summary = wordSession(`clean-${index}`, NOW - index * 1_000, [])
+      summary.metrics = {
+        ...summary.metrics,
+        firstPassAccuracy: 0.98,
+        netWPM: 60,
+      }
+      return summary
+    })
+    expect(evaluatePaceProgression(summaries, 'natural-en', 60)).toMatchObject({
+      action: 'advance',
+      recommendedWpm: 62,
+    })
+  })
+
+  it('can continue advancing from a previously adapted pace', () => {
+    const summaries = [0, 1, 2].map((index) => {
+      const summary = wordSession(`faster-${index}`, NOW - index * 1_000, [])
+      summary.metrics = {
+        ...summary.metrics,
+        firstPassAccuracy: 0.98,
+        netWPM: 62,
+      }
+      return summary
+    })
+    expect(evaluatePaceProgression(summaries, 'natural-en', 62)).toMatchObject({
+      action: 'advance',
+      recommendedWpm: 64,
+    })
+  })
+
+  it('eases target pace after three consecutive sessions below the accuracy floor', () => {
+    const summaries = [0, 1, 2].map((index) => {
+      const summary = wordSession(`rough-${index}`, NOW - index * 1_000, [7])
+      summary.metrics = {
+        ...summary.metrics,
+        firstPassAccuracy: 0.92,
+        netWPM: 50,
+      }
+      return summary
+    })
+    expect(evaluatePaceProgression(summaries, 'natural-en', 60)).toMatchObject({
+      action: 'ease',
+      recommendedWpm: 54,
+    })
+  })
+
+
+
+  it('targets repeatedly difficult words from recent completed sessions', () => {
+    const summaries = [
+      wordSession('one', NOW - 2_000, [7]),
+      wordSession('two', NOW - 1_000, [8]),
+      wordSession('three', NOW, [7]),
+    ]
+    const plan = planNextSession({
+      profile: profile([]),
+      kind: 'natural',
+      now: NOW,
+      seed: 21,
+      summaries,
+    })
+
+    expect(plan.notes.join(' ')).toContain('beta')
+    expect(plan.blocks.find((block) => block.kind === 'focusA')?.targetWords)
+      .toContain('beta')
+    expect(plan.blocks.find((block) => block.kind === 'integration')?.targetWords)
+      .toContain('beta')
+  })
+
+  it('targets difficult code tokens inside curated snippets', () => {
+    const summaries = [
+      wordSession('code-one', NOW - 2_000, [1], 'code-js', 'code', 'const value = 1;'),
+      wordSession('code-two', NOW - 1_000, [2], 'code-js', 'code', 'const value = 1;'),
+      wordSession('code-three', NOW, [1], 'code-js', 'code', 'const value = 1;'),
+    ]
+    const plan = planNextSession({
+      profile: { ...profile([]), profileId: 'code-js' },
+      kind: 'code',
+      now: NOW,
+      seed: 23,
+      summaries,
+    })
+
+    expect(plan.blocks.find((block) => block.kind === 'focusA')?.targetTerms)
+      .toContain('const')
+    expect(plan.notes.join(' ')).toContain('code tokens')
+  })
+
+  it('targets words that repeatedly contain unusually slow transitions', () => {
+    const summaries = [0, 1, 2].map((index) => {
+      const summary = wordSession(`slow-${index}`, NOW - index * 1_000, [])
+      summary.samples = [
+        { from: 0, to: 7, ms: 400 },
+        { from: 7, to: 8, ms: 420 },
+      ]
+      return summary
+    })
+    const plan = planNextSession({
+      profile: profile([]),
+      kind: 'natural',
+      now: NOW,
+      seed: 24,
+      summaries,
+    })
+
+    expect(plan.blocks.find((block) => block.kind === 'focusA')?.targetWords)
+      .toContain('beta')
+  })
+
+  it('does not invent word targets without repeated evidence', () => {
+    const plan = planNextSession({
+      profile: profile([]),
+      kind: 'natural',
+      now: NOW,
+      seed: 22,
+      summaries: [wordSession('clean', NOW, [])],
+    })
+
+    expect(plan.blocks.every((block) => block.targetWords === undefined)).toBe(true)
+  })
+
+
   it('uses the documented 2/3/3/4/2 block structure', () => {
     const plan = planNextSession({
       profile: profile([]),

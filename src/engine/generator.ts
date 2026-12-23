@@ -261,7 +261,7 @@ export function generateExercise(
       block.focusKeys.length > 0 ||
       block.reviewKeys.length > 0 ||
       block.bigrams.length > 0 ||
-      (block.targetWords !== undefined && block.targetWords.length > 0)
+      ((block.targetWords?.length ?? 0) > 0 || (block.targetTerms?.length ?? 0) > 0)
 
     while (
       (used < blockBudget || (isLastBlock && words.length < minWords)) &&
@@ -523,6 +523,7 @@ function groupTouchesTargets(
     reviewKeys: readonly string[]
     bigrams: readonly string[]
     targetWords?: readonly string[]
+    targetTerms?: readonly string[]
   },
 ): boolean {
   if (block.targetWords !== undefined) {
@@ -530,6 +531,11 @@ function groupTouchesTargets(
       if (group.combinedText === word || group.combinedText.includes(word)) {
         return true
       }
+    }
+  }
+  if (block.targetTerms !== undefined) {
+    for (const term of block.targetTerms) {
+      if (group.combinedText.includes(term)) return true
     }
   }
   for (const key of block.focusKeys) {
@@ -551,6 +557,7 @@ function groupWeight(
     reviewKeys: readonly string[]
     bigrams: readonly string[]
     targetWords?: readonly string[]
+    targetTerms?: readonly string[]
   },
   deficitBoost: number,
   fatiguedHand: 'left' | 'right' | null,
@@ -559,7 +566,7 @@ function groupWeight(
     block.focusKeys.length > 0 ||
     block.reviewKeys.length > 0 ||
     block.bigrams.length > 0 ||
-    (block.targetWords !== undefined && block.targetWords.length > 0)
+    ((block.targetWords?.length ?? 0) > 0 || (block.targetTerms?.length ?? 0) > 0)
 
   // Base weight: in warm-up / flow blocks (no focus targets), heavily favor
   // familiar Band 1 & 2 fluency units over Band 3 unfamiliar items.
@@ -575,6 +582,13 @@ function groupWeight(
         targetGain += 14 * deficitBoost
       } else if (group.combinedText.includes(word)) {
         targetGain += 7 * deficitBoost
+      }
+    }
+  }
+  if (block.targetTerms !== undefined) {
+    for (const term of block.targetTerms) {
+      if (group.combinedText.includes(term)) {
+        targetGain += (7 + 2 * Math.min(3, countOccurrences(group.combinedText, term) - 1)) * deficitBoost
       }
     }
   }

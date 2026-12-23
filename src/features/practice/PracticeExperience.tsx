@@ -11,9 +11,12 @@ import {
   buildErrorReport,
   computeBlockActiveMs,
   computeBlockPerformance,
+  computeLiveNetWpm,
   computeSessionMetrics,
+  DEFAULT_PAUSE_THRESHOLD_MS,
   createSession,
   deriveLearningState,
+  evaluatePaceProgression,
   describeKeystroke,
   finishSession,
   fingerFor,
@@ -106,6 +109,7 @@ interface PracticeRun {
 
 const FLOW_RADIUS = 2
 const FLOW_WORD_GAP = 1
+const INACTIVITY_PAUSE_MS = DEFAULT_PAUSE_THRESHOLD_MS
 
 function messageFrom(error: unknown): string {
   return error instanceof Error ? error.message : 'An unexpected error occurred.'
@@ -122,6 +126,21 @@ function formatMetric(value: number, digits = 0): string {
   return Number.isFinite(value) ? value.toFixed(digits) : '0'
 }
 
+function currentAdaptiveTargetWpm(
+  sessions: DatabaseSnapshot['sessions'],
+  profileId: string,
+  configuredTargetWpm: number,
+): number {
+  const latest = sessions
+    .filter((session) => session.meta.profileId === profileId)
+    .slice()
+    .sort((a, b) => b.meta.startedAtEpoch - a.meta.startedAtEpoch)[0]
+  const previousPlan = latest?.plan
+  return previousPlan?.configuredTargetWpm === configuredTargetWpm
+    ? previousPlan.targetWpm
+    : configuredTargetWpm
+}
+
 function needsAccuracyGuardrail(
   summaries: readonly { profileId: string; completed: boolean; startedAtEpoch: number; metrics: { firstPassAccuracy: number } }[],
   profileId: string,
@@ -134,10 +153,6 @@ function needsAccuracyGuardrail(
     recent.length === 3 &&
     recent.every((summary) => summary.metrics.firstPassAccuracy < 0.96)
   )
-}
-
-function effectiveTarget(targetWpm: number, guardrailActive: boolean): number {
-  return guardrailActive ? Math.max(20, Math.round(targetWpm * 0.9)) : targetWpm
 }
 
 function includeBuiltinProfiles(settings: AppSettings): AppSettings {
@@ -215,6 +230,7 @@ function PracticeExperience() {
   const [settings, setSettings] = useState<AppSettings | null>(null)
   const [practice, setPractice] = useState<PracticeRun | null>(null)
   const [paused, setPaused] = useState(false)
+  const [autoPaused, setAutoPaused] = useState(false)
   const [clock, setClock] = useState(0)
   const [appError, setAppError] = useState<string | null>(null)
   const [sessionMode, setSessionMode] = useState<SessionMode>('time')
@@ -259,6 +275,8 @@ function PracticeExperience() {
   const storageRef = useRef<StorageAdapter | null>(null)
   const practiceRef = useRef<PracticeRun | null>(null)
   const adapterRef = useRef<InputAdapter | null>(null)
+  const inactivityTimerRef = useRef<number | null>(null)
+  const inactivityPausedRef = useRef(false)
   const saveInFlight = useRef(false)
   const practiceRequest = useRef(0)
   const draftEventsRef = useRef<InputEvent[]>([])
@@ -285,6 +303,12 @@ function PracticeExperience() {
   }
 
   const stopInput = (): void => {
+    if (inactivityTimerRef.current !== null) {
+      window.clearTimeout(inactivityTimerRef.current)
+      inactivityTimerRef.current = null
+    }
+    inactivityPausedRef.current = false
+    setAutoPaused(false)
     const adapter = adapterRef.current
     adapterRef.current = null
     if (adapter !== null) adapter.stop()
@@ -466,15 +490,26 @@ function PracticeExperience() {
       now,
     })
     const learningState = deriveLearningState(history, profile.id, now)
-    const nextGuardrail = needsAccuracyGuardrail(nextSnapshot.summaries, profile.id)
+    const nextPace = evaluatePaceProgression(
+      nextSnapshot.summaries,
+      profile.id,
+      currentAdaptiveTargetWpm(
+        nextSnapshot.sessions,
+        profile.id,
+        profile.targetWpm,
+      ),
+    )
     setNextPlan(
       planNextSession({
         profile: stats,
         kind: profile.kind,
         now,
         seed: seedFromString(`${profile.id}|${now}|next`),
-        targetWpm: effectiveTarget(profile.targetWpm, nextGuardrail),
+        targetWpm: nextPace.recommendedWpm,
+        configuredTargetWpm: profile.targetWpm,
+        paceReason: nextPace.reason,
         learningState,
+        summaries: nextSnapshot.summaries,
       }),
     )
   }
@@ -739,7 +774,11 @@ function PracticeExperience() {
         savedAt: Date.now(),
       })
     }
-    if (event.kind === 'focus') setPaused(false)
+    if (event.kind === 'focus') {
+      inactivityPausedRef.current = false
+      setAutoPaused(false)
+      setPaused(false)
+    }
     if (
       nextState.phase === 'finished' &&
       current.state.phase !== 'finished'
@@ -803,8 +842,45 @@ function PracticeExperience() {
   const startInput = (resume = false): void => {
     if (adapterRef.current !== null) return
     const adapter = createAdapter({
-      onEvent: (event) => handleNormalizedEvent(event),
+      onEvent: (event) => {
+        if (inactivityTimerRef.current !== null) {
+          window.clearTimeout(inactivityTimerRef.current)
+          inactivityTimerRef.current = null
+        }
+        // The first keystroke after an inactivity pause resumes the same run.
+        if (inactivityPausedRef.current && event.kind !== 'focus') {
+          inactivityPausedRef.current = false
+          setAutoPaused(false)
+          handleNormalizedEvent({ kind: 'focus', t: event.t })
+        }
+        handleNormalizedEvent(event)
+        if (
+          (event.kind === 'insert' || event.kind === 'deadKey' || event.kind === 'backspace') &&
+          practiceRef.current?.state.startedAt !== null &&
+          practiceRef.current?.state.phase !== 'finished'
+        ) {
+          inactivityTimerRef.current = window.setTimeout(() => {
+            inactivityTimerRef.current = null
+            const current = practiceRef.current
+            if (
+              current === null ||
+              current.state.startedAt === null ||
+              current.state.phase === 'finished' ||
+              inactivityPausedRef.current ||
+              adapterRef.current !== adapter
+            ) return
+            inactivityPausedRef.current = true
+            setAutoPaused(true)
+            handleNormalizedEvent({
+              kind: 'blur',
+              t: performance.now(),
+            })
+          }, INACTIVITY_PAUSE_MS)
+        }
+      },
       onEscape: (t) => {
+        inactivityPausedRef.current = false
+        setAutoPaused(false)
         handleNormalizedEvent({ kind: 'blur', t }, { explicitPause: true })
         stopInput()
       },
@@ -886,14 +962,21 @@ function PracticeExperience() {
         snapshot.summaries,
         profile.id,
       )
-      const effectiveTargetWpm = effectiveTarget(profile.targetWpm, guardrailActive)
+      const paceDecision = evaluatePaceProgression(
+        snapshot.summaries,
+        profile.id,
+        currentAdaptiveTargetWpm(snapshot.sessions, profile.id, profile.targetWpm),
+      )
       const plan = planNextSession({
         profile: stats,
         kind: profile.kind,
         now,
         seed,
-        targetWpm: effectiveTargetWpm,
+        targetWpm: paceDecision.recommendedWpm,
+        configuredTargetWpm: profile.targetWpm,
+        paceReason: paceDecision.reason,
         learningState,
+        summaries: snapshot.summaries,
       })
       const selectedMode =
         profile.kind === 'code' ? 'time' : (options?.mode ?? sessionMode)
@@ -1015,7 +1098,12 @@ function PracticeExperience() {
         focusKeys: request.focusKeys,
         bigrams: request.bigrams,
         targetWords: request.targetWords,
-        targetWpm: profile.targetWpm,
+        targetWpm: currentAdaptiveTargetWpm(
+          snapshot.sessions,
+          profile.id,
+          profile.targetWpm,
+        ),
+        configuredTargetWpm: profile.targetWpm,
         minutes: 2,
         now,
         seed,
@@ -1084,6 +1172,8 @@ function PracticeExperience() {
   }
 
   const resumePractice = (): void => {
+    inactivityPausedRef.current = false
+    setAutoPaused(false)
     try {
       if (practiceRef.current?.blockTransition !== null) {
         continueNextBlock()
@@ -1349,13 +1439,21 @@ function PracticeExperience() {
       })
       const learningState = deriveLearningState(history, profile.id, now)
       const guardrailActive = needsAccuracyGuardrail(snapshot.summaries, profile.id)
+      const paceDecision = evaluatePaceProgression(
+        snapshot.summaries,
+        profile.id,
+        currentAdaptiveTargetWpm(snapshot.sessions, profile.id, profile.targetWpm),
+      )
       const plan = planNextSession({
         profile: stats,
         kind: profile.kind,
         now,
         seed: draft.exercise.seed,
-        targetWpm: effectiveTarget(profile.targetWpm, guardrailActive),
+        targetWpm: paceDecision.recommendedWpm,
+        configuredTargetWpm: profile.targetWpm,
+        paceReason: paceDecision.reason,
         learningState,
+        summaries: snapshot.summaries,
       })
       const coachNarrative = buildCoachNarrative({
         profileLabel: profile.label,
@@ -2163,7 +2261,7 @@ function PracticeExperience() {
   const runProfile =
     practiceProfiles.find((profile) => profile.id === practice.plan.profileId) ??
     activeProfile
-  // Live clock = active typing time (pauses excluded), matching the summary.
+  // The elapsed-time display and block pace use active typing time.
   const lastEventAt = practice.state.lastEventAt
   const liveTail =
     running && lastEventAt !== null
@@ -2174,15 +2272,10 @@ function PracticeExperience() {
       : 0
   const elapsedMs =
     practice.state.startedAt === null ? 0 : practice.state.activeMs + liveTail
-  const liveMinutes = elapsedMs / 60_000
-  const correctUnits = Math.max(
-    0,
-    practice.state.position - (practice.state.phase === 'error' ? 1 : 0),
-  )
-  const liveWpm =
-    liveMinutes > 0.05
-      ? correctUnits / 5 / liveMinutes
-      : 0
+
+  // Keep the live "Net pace" definition identical to the saved net WPM:
+  // completed units divided by wall-clock time, including pauses.
+  const liveWpm = computeLiveNetWpm(practice.state, clock, running)
   const errorPosition = practice.state.position - 1
   const wrongCharacter =
     practice.state.phase === 'error'
@@ -2272,9 +2365,20 @@ function PracticeExperience() {
   }
   return (
     <main
-      className={`app-shell practice-shell${minimal && !complete ? ' is-minimal' : ''}${paused && !complete ? ' is-paused' : ''}${isActivelyTyping ? ' is-typing' : ''}`}
+      className={`app-shell practice-shell${minimal && !complete ? ' is-minimal' : ''}${paused && !complete ? ' is-paused' : ''}${isActivelyTyping ? ' is-typing' : ''}${practice.drillLabel !== undefined && !complete ? ' is-drill' : ''}`}
       data-session-kind={runKind}
     >
+      {practice.drillLabel !== undefined && !complete && (
+        <div className="drill-hero" aria-label="Targeted drill">
+          <div className="drill-hero-copy">
+            <span className="drill-hero-kicker">TARGETED DRILL</span>
+            <strong>{practice.drillLabel}</strong>
+          </div>
+          <span className="drill-hero-elapsed" aria-label="Drill time elapsed">
+            {formatTime(metrics.activeMs)}
+          </span>
+        </div>
+      )}
       {!minimal && !complete && (
         <header className="practice-controls">
           <button
@@ -2850,7 +2954,7 @@ function PracticeExperience() {
                       practice.blockTransition.completedBlock.netWPM,
                       1,
                     )}{' '}
-                    WPM ·{' '}
+                    active WPM ·{' '}
                     {formatMetric(
                       practice.blockTransition.completedBlock.firstPassAccuracy *
                         100,
@@ -2923,7 +3027,9 @@ function PracticeExperience() {
                       {fatigueCheck.shouldSuggestStop &&
                       fatigueCheck.reason !== null
                         ? fatigueCheck.reason
-                        : 'Your progress is still here. Resume whenever you are ready.'}
+                        : autoPaused
+                          ? 'Paused after 5 seconds without typing. Your next keystroke will resume automatically.'
+                          : 'Your progress is still here. Resume whenever you are ready.'}
                     </p>
                   </div>
                   <div className="data-actions">
@@ -2975,12 +3081,23 @@ function PracticeExperience() {
                 running,
               )
               const remainingMs = Math.max(0, activeBlock.targetMs - blockMs)
-              const focusTokens =
-                activeBlock.focusKeys.length > 0
-                  ? activeBlock.focusKeys.join(', ')
-                  : activeBlock.reviewKeys.length > 0
-                    ? `review ${activeBlock.reviewKeys.join(', ')}`
-                    : null
+              const focusParts = [
+                ...(activeBlock.focusKeys.length > 0
+                  ? [activeBlock.focusKeys.join(', ')]
+                  : []),
+                ...(activeBlock.targetWords !== undefined &&
+                activeBlock.targetWords.length > 0
+                  ? [`words: ${activeBlock.targetWords.join(', ')}`]
+                  : []),
+                ...(activeBlock.targetTerms !== undefined &&
+                activeBlock.targetTerms.length > 0
+                  ? [`tokens: ${activeBlock.targetTerms.join(', ')}`]
+                  : []),
+                ...(activeBlock.reviewKeys.length > 0
+                  ? [`review ${activeBlock.reviewKeys.join(', ')}`]
+                  : []),
+              ]
+              const focusTokens = focusParts.length > 0 ? focusParts.join(' · ') : null
               return (
                 <span className="block-phase-label" aria-live="polite">
                   {activeIdx + 1}/{practice.schedule.length} · {activeBlock.label}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { computeRhythmTelemetry, computeSessionMetrics } from './metrics'
+import { computeLiveNetWpm, computeRhythmTelemetry, computeSessionMetrics } from './metrics'
 import {
   applyInput,
   committedText,
@@ -240,14 +240,51 @@ describe('timing', () => {
     ])
   })
 
-  it('records long gaps as pauses and excludes them from active time', () => {
+  it('keeps a 2.5-second thinking gap in WPM without counting it as active typing', () => {
     const state = replay('ab', [
       insert(1000, 'a'),
       insert(3500, 'b'),
     ])
-    expect(state.events.some((event) => event.kind === 'pause')).toBe(true)
+    expect(state.events.some((event) => event.kind === 'pause')).toBe(false)
     expect(state.activeMs).toBe(0)
     expect(computeSessionMetrics(state).wallMs).toBe(2500)
+    expect(state.hesitations).toContainEqual({
+      position: 1,
+      ms: 2500,
+      reason: 'tooSlow',
+    })
+  })
+
+  it('excludes only time beyond the five-second pause grace period', () => {
+    const state = replay('ab', [
+      insert(1000, 'a'),
+      insert(7500, 'b'),
+    ])
+    const pause = state.events.find((event) => event.kind === 'pause')
+    expect(pause).toMatchObject({ durationMs: 1500 })
+    expect(state.activeMs).toBe(0)
+    expect(computeSessionMetrics(state).wallMs).toBe(5000)
+  })
+
+  it('excludes recorded pauses from error repair latency and error time share', () => {
+    const started = replay('ab', [
+      insert(1000, 'a'),
+      insert(1100, 'x'),
+    ])
+    const blurred = applyInput(started, { kind: 'blur', t: 1200 })
+    const focused = applyInput(blurred, { kind: 'focus', t: 5200 })
+    const corrected = applyInput(focused, backspace(5300))
+    const finished = applyInput(corrected, insert(5400, 'b'))
+
+    const wrong = finished.events.find((event) => event.kind === 'insertWrong')
+    const correction = finished.events.find((event) => event.kind === 'correctBackspace')
+    expect(wrong).toMatchObject({ repairLatencyMs: 300 })
+    expect(correction).toMatchObject({ cycleMs: 200 })
+
+    const metrics = computeSessionMetrics(finished)
+    expect(metrics.wallMs).toBe(400)
+    expect(metrics.repairLatencyMedianMs).toBe(300)
+    expect(metrics.errorTimeShare).toBeCloseTo(0.75, 10)
   })
 
   it('records blur duration as a pause and excludes it from active time', () => {
@@ -266,13 +303,10 @@ describe('timing', () => {
       },
     ])
     expect(state.activeMs).toBe(200)
-    expect(state.hesitations).toContainEqual({
-      position: 1,
-      ms: 2000,
-      reason: 'tooSlow',
-    })
-    expect(computeSessionMetrics(state).wallMs).toBe(2200)
+    // Explicit focus pauses are recorded separately, not duplicated as hesitations.
+    expect(computeSessionMetrics(state).wallMs).toBe(200)
     expect(computeSessionMetrics(state).pauses).toBe(1)
+    expect(computeLiveNetWpm(state, 3200, true)).toBe(120)
   })
 
   it('charges the following character from the dead-key press', () => {
@@ -291,6 +325,35 @@ describe('timing', () => {
     // dead-key keydown at 1000, not from the commit at 1050.
     expect(state.samples).toEqual([{ from: 0, to: 1, ms: 250 }])
     expect(state.activeMs).toBe(250)
+  })
+})
+
+describe('live WPM consistency', () => {
+  it('uses wall-clock time just like the saved net WPM', () => {
+    const state = replay('abcdef', [
+      insert(1000, 'a'),
+      insert(1200, 'b'),
+      insert(1400, 'c'),
+    ])
+
+    // Three characters in one second = 36 WPM. Active-time WPM would be
+    // 90 here because the active clock only contains the two 200ms intervals.
+    expect(computeLiveNetWpm(state, 2000, true)).toBeCloseTo(36, 10)
+  })
+
+  it('stops the live wall clock at the start of a pause', () => {
+    const typed = replay('abcdef', [
+      insert(1000, 'a'),
+      insert(1200, 'b'),
+      insert(1400, 'c'),
+    ])
+    const paused = applyInput(typed, { kind: 'blur', t: 2000 })
+    expect(computeLiveNetWpm(paused, 5000, false)).toBeCloseTo(36, 10)
+  })
+
+  it('does not count an uncorrected wrong character as completed text', () => {
+    const state = replay('abc', [insert(1000, 'a'), insert(1200, 'x')])
+    expect(computeLiveNetWpm(state, 1400, true)).toBeCloseTo(30, 10)
   })
 })
 

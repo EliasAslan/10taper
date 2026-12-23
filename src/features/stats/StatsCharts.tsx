@@ -44,12 +44,10 @@ export function SpeedAccuracyTrendChart({
     80,
   )
 
-  const minObservedAcc = safeAccs.length > 0 ? Math.min(...safeAccs) : 100
-  const accFloor =
-    minObservedAcc < 70
-      ? Math.max(0, Math.floor(minObservedAcc / 10) * 10)
-      : 70
-  const accSpan = Math.max(10, 100 - accFloor)
+  // Keep accuracy on a fixed 0–100% axis. A truncated, data-dependent
+  // axis makes small changes look much larger than they really are.
+  const accFloor = 0
+  const accSpan = 100
 
   const xFor = (index: number): number =>
     recent.length <= 1

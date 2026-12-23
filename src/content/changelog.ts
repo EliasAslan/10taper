@@ -24,6 +24,114 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    id: '2026-12-21-arcade-drills-completion-flow',
+    version: 'v0.7',
+    date: '2026-12-21',
+    title: 'Smoother sessions, focused drills, and a safer finish',
+    summary:
+      'Typing movement is smoother, targeted drills have their own arcade-style focus, and completion results stay on screen until you choose to continue.'
+    changes: [
+      {
+        area: 'Typing',
+        title: 'Targeted drills take the spotlight',
+        description:
+          'Mistake-based drills now have a clear arcade-style identity and their own focused header, while the regular session keeps its quieter continuous layout.',
+        files: [
+          'src/features/practice/PracticeExperience.tsx',
+          'src/features/practice/ParagraphFlowSurface.tsx',
+          'src/features/practice/WordTapeSurface.tsx',
+          'src/features/practice/practice-ui.css',
+        ],
+      },
+      {
+        area: 'Typing',
+        title: 'Smoother word and line movement',
+        description:
+          'Line scrolling and the caret now settle with slightly longer, coordinated motion so the typing surface feels less abrupt without slowing down key input.',
+        files: [
+          'src/features/practice/ParagraphFlowSurface.tsx',
+          'src/features/practice/WordTapeSurface.tsx',
+        ],
+      },
+      {
+        area: 'Typing',
+        title: 'Protected completion screen',
+        description:
+          'The typing input is stopped as soon as the final character lands. Enter is held for four seconds so an extra keystroke cannot skip your results; the visible buttons still work immediately.',
+        files: [
+          'src/features/practice/PracticeExperience.tsx',
+          'src/features/practice/CompletionSummary.tsx',
+        ],
+      },
+    ],
+  },
+  {
+    id: '2026-12-21-adaptive-practice-engine',
+    version: 'v0.6',
+    date: '2026-12-21',
+    title: 'Sessions adapt to what you actually struggle with',
+    summary:
+      'Practice now uses repeated evidence from your recent sessions to choose difficult keys, transitions, words, and code tokens, while adjusting pace gradually.',
+    changes: [
+      {
+        area: 'Engine',
+        title: 'Adaptive word and code-token focus',
+        description:
+          'Repeated first-pass errors and unusually slow transitions influence upcoming content. The planner favors recurring weaknesses instead of reacting to one isolated mistake.',
+        files: [
+          'src/engine/planner.ts',
+          'src/engine/generator.ts',
+          'src/engine/blocks.ts',
+        ],
+      },
+      {
+        area: 'Engine',
+        title: 'Gradual pace progression',
+        description:
+          'The target pace rises after consistent accurate sessions and eases back after repeated accuracy drops, while preserving the configured profile target.',
+        files: [
+          'src/engine/planner.ts',
+          'src/features/practice/PracticeExperience.tsx',
+        ],
+      },
+      {
+        area: 'Analytics',
+        title: 'Clearer adaptive coaching',
+        description:
+          'Completion and coaching now explain word, token, and pace priorities for the next session.',
+        files: [
+          'src/engine/analysis.ts',
+          'src/features/practice/CompletionSummary.tsx',
+          'src/features/practice/CoachDrawer.tsx',
+          'src/features/stats/ErrorAnalysisCharts.tsx',
+        ],
+      },
+      {
+        area: 'Typing',
+        title: 'Active WPM and idle-pause handling',
+        description:
+          'Live speed reflects active typing more accurately. Longer idle gaps pause the session clock instead of dragging down the pace, and short pauses are handled consistently.',
+        files: [
+          'src/engine/metrics.ts',
+          'src/engine/session.ts',
+          'src/features/practice/PracticeExperience.tsx',
+          'src/features/practice/CompletionSummary.tsx',
+        ],
+      },
+      {
+        area: 'Analytics',
+        title: 'More reliable error timing and classification',
+        description:
+          'Repair timing excludes pauses, and same-finger patterns are only reported when the intended and mistaken keys genuinely belong to the same finger.',
+        files: [
+          'src/engine/analysis.ts',
+          'src/engine/session.ts',
+          'src/engine/metrics.ts',
+        ],
+      },
+    ],
+  },
+  {
     id: '2026-12-17-baseline-tracker-upgrade',
     version: 'v0.5',
     date: '2026-12-17',

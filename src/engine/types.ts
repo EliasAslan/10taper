@@ -6,6 +6,9 @@
  * source; callers inject wall-clock time and seeds.
  */
 
+/** Default delay before an idle gap is treated as a pause. */
+export const DEFAULT_PAUSE_THRESHOLD_MS = 5_000
+
 /** Physical modifier layer a character was produced on. */
 export type Layer = 'base' | 'shift' | 'altgr' | 'dead' | 'other'
 
@@ -183,7 +186,7 @@ export interface Hesitation {
 
 export interface SessionConfig {
   target: string
-  /** Gaps longer than this are pauses, not typing. Default 1000 ms. */
+  /** Gaps longer than this are pauses, not typing. Default 5000 ms. */
   pauseThresholdMs?: number
 }
 

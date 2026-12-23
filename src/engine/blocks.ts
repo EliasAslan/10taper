@@ -31,6 +31,8 @@ export interface BlockScheduleEntry {
   focusKeys: string[]
   reviewKeys: string[]
   bigrams: string[]
+  targetWords?: string[]
+  targetTerms?: string[]
 }
 
 export interface BlockPerformance {
@@ -74,23 +76,47 @@ export function blockLabel(kind: BlockKind, sessionKind: SessionKind): string {
 }
 
 export function blockGoalSummary(
-  block: Pick<BlockScheduleEntry, 'kind' | 'focusKeys' | 'reviewKeys' | 'bigrams'>,
+  block: Pick<BlockScheduleEntry, 'kind' | 'focusKeys' | 'reviewKeys' | 'bigrams' | 'targetWords' | 'targetTerms'>,
   sessionKind: SessionKind,
 ): string {
   const keys = block.focusKeys.map(formatToken).join(', ')
   const reviews = block.reviewKeys.map(formatToken).join(', ')
+  const words = block.targetWords?.join(', ') ?? ''
+  const terms = block.targetTerms?.join(', ') ?? ''
+  const targets = words || terms
+  const targetLabel = sessionKind === 'code' ? 'difficult tokens' : 'difficult words'
+  const contextPhrase = sessionKind === 'code' ? 'inside realistic code context' : 'inside natural transitions'
   switch (block.kind) {
     case 'warmup':
       return 'Familiar rhythm at your target pace.'
     case 'focusA':
-      return keys !== ''
-        ? `Primary weak key (${keys}) inside natural transitions.`
-        : 'Building clean first-pass rhythm on primary material.'
+      return keys !== '' && targets !== ''
+        ? `Primary weak key (${keys}) and ${targetLabel} (${targets}) ${contextPhrase}.`
+        : keys !== ''
+          ? `Primary weak key (${keys}) ${contextPhrase}.`
+          : targets !== ''
+            ? `Rebuilding ${targetLabel} (${targets}) with clean first-pass typing.`
+            : 'Building clean first-pass rhythm on primary material.'
     case 'focusB':
-      return keys !== ''
-        ? `Secondary weak key (${keys}) with balanced hand alternation.`
-        : 'Reinforcing balanced hand alternation and accuracy.'
+      return keys !== '' && targets !== ''
+        ? `Secondary weak key (${keys}) and ${targetLabel} (${targets}) with balanced hand alternation.`
+        : keys !== ''
+          ? `Secondary weak key (${keys}) with balanced hand alternation.`
+          : targets !== ''
+            ? `Reinforcing ${targetLabel} (${targets}) with balanced rhythm.`
+            : 'Reinforcing balanced hand alternation and accuracy.'
     case 'integration':
+      if (keys !== '' && reviews !== '' && targets !== '') {
+        return `Mixing focus (${keys}), ${targetLabel} (${targets}) and due review (${reviews}).`
+      }
+      if (targets !== '' && keys !== '') {
+        return `Integrating ${targetLabel} (${targets}) with focus keys (${keys}).`
+      }
+      if (targets !== '') {
+        return sessionKind === 'code'
+          ? `Revisiting ${targetLabel} (${targets}) in realistic snippets.`
+          : `Revisiting ${targetLabel} (${targets}) in mixed, natural typing.`
+      }
       if (keys !== '' && reviews !== '') {
         return `Mixing focus (${keys}) with due review (${reviews}).`
       }
@@ -166,6 +192,12 @@ export function buildBlockSchedule(
       focusKeys: [...(matchedBlock?.focusKeys ?? range.focusKeys)],
       reviewKeys: [...(matchedBlock?.reviewKeys ?? [])],
       bigrams: [...(matchedBlock?.bigrams ?? [])],
+      ...((matchedBlock?.targetWords?.length ?? 0) > 0
+        ? { targetWords: [...(matchedBlock?.targetWords ?? [])] }
+        : {}),
+      ...((matchedBlock?.targetTerms?.length ?? 0) > 0
+        ? { targetTerms: [...(matchedBlock?.targetTerms ?? [])] }
+        : {}),
     }
   })
 

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import gsap from 'gsap'
 import {
   buildErrorReport,
@@ -18,7 +18,11 @@ import {
 } from '../../engine'
 import {
   ErrorBreakdownCard,
+  ErrorContextsCard,
+  ErrorOverviewBanner,
   SessionTimelineChart,
+  TopMissedKeysCard,
+  TopMissedWordsCard,
 } from '../stats/ErrorAnalysisCharts'
 import { MOTION_EASE, prefersReducedMotion } from '../../ui/motion'
 
@@ -93,14 +97,37 @@ export function CompletionSummary({
   onPracticeAgain,
   onStartDrill,
 }: CompletionSummaryProps) {
-  const primaryActionRef = useRef<HTMLButtonElement | null>(null)
   const rootRef = useRef<HTMLElement | null>(null)
   const wpmValueRef = useRef<HTMLElement | null>(null)
   const accValueRef = useRef<HTMLElement | null>(null)
+  const [enterReadyIn, setEnterReadyIn] = useState(4)
+  const enterReadyRef = useRef(false)
 
   useEffect(() => {
-    primaryActionRef.current?.focus()
+    const startedAt = Date.now()
+    const interval = window.setInterval(() => {
+      const elapsed = Date.now() - startedAt
+      setEnterReadyIn(Math.max(0, 4 - Math.floor(elapsed / 1000)))
+      if (elapsed >= 4000) {
+        enterReadyRef.current = true
+        window.clearInterval(interval)
+      }
+    }, 100)
+    return () => window.clearInterval(interval)
   }, [])
+
+  useEffect(() => {
+    const handleCompletionEnter = (event: KeyboardEvent): void => {
+      if (event.key !== 'Enter') return
+      event.preventDefault()
+      event.stopPropagation()
+      event.stopImmediatePropagation()
+      if (!enterReadyRef.current || event.repeat) return
+      onPracticeAgain()
+    }
+    window.addEventListener('keydown', handleCompletionEnter, true)
+    return () => window.removeEventListener('keydown', handleCompletionEnter, true)
+  }, [onPracticeAgain])
 
   useLayoutEffect(() => {
     const root = rootRef.current
@@ -254,39 +281,17 @@ export function CompletionSummary({
       .slice(0, 3)
   }, [samples, target])
 
-  const { topErrorKeys, topConfusions } = useMemo(() => {
+  const topErrorKeys = useMemo(() => {
     const errorsByKey = new Map<string, number>()
-    const confusionCounts = new Map<
-      string,
-      { expected: string; actual: string; count: number }
-    >()
-
     for (const event of wrongEvents) {
       errorsByKey.set(
         event.expectedChar,
         (errorsByKey.get(event.expectedChar) ?? 0) + 1,
       )
-      const pairKey = `${event.actualChar}\u0000${event.expectedChar}`
-      const existing = confusionCounts.get(pairKey)
-      if (existing === undefined) {
-        confusionCounts.set(pairKey, {
-          actual: event.actualChar,
-          expected: event.expectedChar,
-          count: 1,
-        })
-      } else {
-        existing.count += 1
-      }
     }
-
-    return {
-      topErrorKeys: [...errorsByKey.entries()]
-        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-        .slice(0, 6),
-      topConfusions: [...confusionCounts.values()]
-        .sort((a, b) => b.count - a.count)
-        .slice(0, 6),
-    }
+    return [...errorsByKey.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .slice(0, 6)
   }, [wrongEvents])
 
   const pauseMs = Math.max(0, metrics.wallMs - metrics.activeMs)
@@ -297,6 +302,12 @@ export function CompletionSummary({
   const nextFocusSet = new Set(
     (nextPlan?.focus ?? []).map((item) => item.key),
   )
+  const nextWordTargets = [...new Set(
+    nextPlan?.blocks.flatMap((block) => block.targetWords ?? []) ?? [],
+  )]
+  const nextCodeTargets = [...new Set(
+    nextPlan?.blocks.flatMap((block) => block.targetTerms ?? []) ?? [],
+  )]
   const retiredKeys = [...previousFocusSet].filter(
     (key) => !nextFocusSet.has(key),
   )
@@ -315,6 +326,7 @@ export function CompletionSummary({
       ref={rootRef}
       className="completion"
       aria-labelledby="completion-title"
+      tabIndex={-1}
     >
       <div className="completion-top-row">
         <div className="completion-heading">
@@ -335,6 +347,11 @@ export function CompletionSummary({
               Saving…
             </span>
           )}
+          <span className="completion-enter-hint" role="status" aria-live="off">
+            {enterReadyIn > 0
+              ? `Enter available in ${enterReadyIn}s`
+              : 'Press Enter to continue'}
+          </span>
           <button
             className="quiet-button"
             type="button"
@@ -343,7 +360,6 @@ export function CompletionSummary({
             Back to setup
           </button>
           <button
-            ref={primaryActionRef}
             className="primary-button"
             type="button"
             onClick={onPracticeAgain}
@@ -459,7 +475,7 @@ export function CompletionSummary({
                 <span className="block-breakdown-name">
                   {stage.index + 1}. {stage.label}
                 </span>
-                <strong>{formatMetric(stage.netWPM, 1)} WPM</strong>
+                <strong>{formatMetric(stage.netWPM, 1)} active WPM</strong>
                 <span className="block-breakdown-meta">
                   {formatMetric(stage.firstPassAccuracy * 100, 1)}% ·{' '}
                   {stage.errors === 0
@@ -526,56 +542,65 @@ export function CompletionSummary({
           targetWpm={currentPlan.targetWpm}
         />
         {wrongEvents.length > 0 && (
-          <ErrorBreakdownCard breakdown={errorBreakdown} />
+          <>
+            <ErrorOverviewBanner
+              report={sessionErrorReport}
+              onStartRecommendedDrill={
+                onStartDrill !== undefined && sessionErrorReport.recommendedDrill !== null
+                  ? (prescription) => onStartDrill({
+                      focusKeys: prescription.focusKeys,
+                      bigrams: prescription.bigrams,
+                      targetWords: prescription.targetWords,
+                      label: prescription.label,
+                    })
+                  : undefined
+              }
+            />
+            <ErrorBreakdownCard breakdown={errorBreakdown} />
+            <div className="analytics-two-col">
+              <TopMissedKeysCard
+                items={sessionErrorReport.topMissedKeys}
+                onDrillKey={
+                  onStartDrill !== undefined
+                    ? (key) => onStartDrill({ focusKeys: [key], label: `Drill "${formatKeyLabel(key)}"` })
+                    : undefined
+                }
+              />
+              <TopMissedWordsCard
+                items={sessionErrorReport.topMissedWords}
+                onDrillWord={
+                  onStartDrill !== undefined
+                    ? (entry) => onStartDrill({
+                        focusKeys: entry.missedChars,
+                        targetWords: [entry.word],
+                        label: `Word drill: ${entry.word}`,
+                      })
+                    : undefined
+                }
+              />
+              <ErrorContextsCard
+                items={sessionErrorReport.topErrorContexts}
+                onDrillContext={
+                  onStartDrill !== undefined
+                    ? (entry) => onStartDrill({
+                        focusKeys: [entry.expectedChar],
+                        bigrams: [entry.bigram],
+                        label: `Transition drill: ${entry.bigram}`,
+                      })
+                    : undefined
+                }
+              />
+            </div>
+          </>
         )}
       </div>
 
       <div className="summary-details-grid">
         <section className="summary-panel" aria-label="Errors and slow transitions">
           <h2>Mistakes and slow transitions</h2>
-          {topErrorKeys.length === 0 ? (
-            <p className="summary-empty">Clean session — zero errors</p>
-          ) : (
-            <>
-              <ul className="summary-chip-list">
-                {topErrorKeys.map(([key, count]) => (
-                  <li key={key}>
-                    <code>{formatKeyLabel(key)}</code>
-                    <span>{count}×</span>
-                  </li>
-                ))}
-              </ul>
-              {topConfusions.length > 0 && (
-                <>
-                  <h3>Mix-ups</h3>
-                  <ul className="summary-chip-list">
-                    {topConfusions.map((pair) => (
-                      <li key={`${pair.actual}-${pair.expected}`}>
-                        <span>
-                          Typed <code>{formatKeyLabel(pair.actual)}</code> for{' '}
-                          <code>{formatKeyLabel(pair.expected)}</code>
-                        </span>
-                        <span>{pair.count}×</span>
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              )}
-              {sessionErrorReport.topMissedWords.length > 0 && (
-                <>
-                  <h3>Missed words</h3>
-                  <ul className="summary-chip-list">
-                    {sessionErrorReport.topMissedWords.map((item) => (
-                      <li key={item.word}>
-                        <code>{item.word}</code>
-                        <span>{item.count}×</span>
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              )}
-            </>
-          )}
+          <p className="summary-note">
+            The analysis above ranks mistakes by their frequency relative to how often each key or transition appeared.
+          </p>
 
           {slowestPairs.length > 0 && (
             <>
@@ -666,6 +691,29 @@ export function CompletionSummary({
               {nextPlan.notes.join(' ') ||
                 'Balanced practice while building your baseline.'}
             </p>
+          )}
+          {nextWordTargets.length > 0 && (
+            <p className="summary-note">
+              <strong>Words to revisit:</strong> {nextWordTargets.join(' · ')}
+            </p>
+          )}
+          {nextCodeTargets.length > 0 && (
+            <p className="summary-note">
+              <strong>Code tokens to revisit:</strong> {nextCodeTargets.join(' · ')}
+            </p>
+          )}
+          {nextPlan !== null && nextPlan.bigrams.length > 0 && (
+            <p className="summary-note">
+              <strong>Transitions:</strong> {nextPlan.bigrams.slice(0, 4).map(formatPairGlyph).join(' · ')}
+            </p>
+          )}
+          {nextPlan !== null && nextPlan.reviewKeys.length > 0 && (
+            <p className="summary-note">
+              <strong>Spaced review:</strong> {nextPlan.reviewKeys.map(formatKeyLabel).join(', ')}
+            </p>
+          )}
+          {nextPlan?.paceReason && (
+            <p className="summary-note">{nextPlan.paceReason}</p>
           )}
           {(addedKeys.length > 0 || retiredKeys.length > 0) && (
             <p className="summary-note">

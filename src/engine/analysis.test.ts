@@ -88,6 +88,29 @@ describe('engine analysis', () => {
     expect(breakdown.counts.oppositeHand).toBe(1)
   })
 
+  it('does not label an opposite-hand mistake as a same-finger sequence', () => {
+    const error = makeError({
+      position: 1,
+      expectedChar: 'e',
+      actualChar: 'l',
+      actualCode: 'KeyL',
+    })
+    const breakdown = classifyErrors([error], 'de')
+    expect(breakdown.counts.oppositeHand).toBe(1)
+    expect(breakdown.counts.sameFingerSequence).toBe(0)
+  })
+
+  it('uses same-finger sequence only when the mistaken key uses that same finger', () => {
+    const error = makeError({
+      position: 1,
+      expectedChar: 'e',
+      actualChar: 'c',
+      actualCode: 'KeyC',
+    })
+    const breakdown = classifyErrors([error], 'de')
+    expect(breakdown.counts.sameFingerSequence).toBe(1)
+  })
+
   it('builds a compact sparse confusion matrix', () => {
     const errors = [
       makeError({ expectedChar: 'e', actualChar: 'r', actualCode: 'KeyR' }),
@@ -202,12 +225,16 @@ describe('engine analysis', () => {
     expect(report.sessionsWithErrors).toBe(1)
     expect(report.cleanSessions).toBe(1)
     expect(report.avgErrorsPerSession).toBe(1.5)
+    expect(report.totalCharacters).toBe(38)
+    expect(report.errorsPer100Chars).toBeCloseTo((3 / 38) * 100, 5)
     expect(report.dominantCategory).toBe('adjacentKey')
     expect(report.coachingTip).toBeTruthy()
 
     expect(report.topMissedKeys[0]).toMatchObject({
       expected: 'r',
       count: 2,
+      opportunities: 2,
+      errorsPer100: 100,
       topSubstitution: { actual: 'e', count: 2 },
     })
     expect(report.topMissedWords[0]).toMatchObject({
@@ -221,6 +248,8 @@ describe('engine analysis', () => {
       prevChar: 'h',
       expectedChar: 'r',
       count: 2,
+      opportunities: 2,
+      errorsPer100: 100,
       topActual: 'e',
     })
     expect(report.recommendedDrill).not.toBeNull()

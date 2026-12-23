@@ -26,6 +26,7 @@ export interface SessionPlanBlock {
   reviewKeys: string[]
   bigrams: string[]
   targetWords?: string[]
+  targetTerms?: string[]
   allowedLayers: AllowedLayer[]
 }
 
@@ -46,6 +47,9 @@ export interface SessionPlan {
   reviewKeys: string[]
   bigrams: string[]
   notes: string[]
+  paceReason?: string
+  /** User-configured baseline, used to distinguish adaptation from a settings change. */
+  configuredTargetWpm?: number
 }
 
 export interface PlanInput {
@@ -55,6 +59,10 @@ export interface PlanInput {
   seed: number
   targetWpm?: number
   learningState?: ProfileLearningState
+  /** Recent completed runs used to select difficult words, not just weak keys. */
+  summaries?: readonly SessionSummary[]
+  paceReason?: string | null
+  configuredTargetWpm?: number
 }
 
 const BLOCKS: ReadonlyArray<{ kind: BlockKind; minutes: number }> = [
@@ -143,7 +151,20 @@ export function planNextSession(input: PlanInput): SessionPlan {
           (rank) => rank.bigram,
         )
 
+  // Select words from actual recent performance. A word is difficult when
+  // it repeatedly contains a first-pass error or unusually slow transitions.
+  // Recency weighting lets the plan adapt when the user's skill changes.
+  const rankedTerms = rankDifficultTerms(
+    input.summaries ?? [],
+    input.profile.profileId,
+    input.profile.profileMedianMs,
+    4,
+  ).filter((term) => isTypeable(term, allowedLayers))
+  const targetWords = input.kind === 'natural' ? rankedTerms : []
+  const targetTerms = input.kind === 'code' ? rankedTerms : []
+
   const notes: string[] = []
+  if (input.paceReason) notes.push(input.paceReason)
   if (input.profile.totalSessions === 0) {
     notes.push('First session: no historical statistics yet.')
   }
@@ -155,6 +176,12 @@ export function planNextSession(input: PlanInput): SessionPlan {
     )
   } else if (focus.length === 1) {
     notes.push('Focusing on a single key ready for targeted practice.')
+  }
+  if (targetWords.length > 0) {
+    notes.push(`Reinforcing recent difficult words: ${targetWords.join(', ')}.`)
+  }
+  if (targetTerms.length > 0) {
+    notes.push(`Revisiting difficult code tokens: ${targetTerms.join(', ')}.`)
   }
   if (reviewKeys.length > 0) {
     notes.push(`Due for review: ${reviewKeys.join(', ')}.`)
@@ -173,6 +200,8 @@ export function planNextSession(input: PlanInput): SessionPlan {
           focusKeys: focusKeys.slice(0, 1),
           reviewKeys: [],
           bigrams: filterBigrams(allBigrams, focusKeys.slice(0, 1)),
+          ...(targetWords.length > 0 ? { targetWords: targetWords.slice(0, 2) } : {}),
+          ...(targetTerms.length > 0 ? { targetTerms: targetTerms.slice(0, 2) } : {}),
           allowedLayers,
         }
       case 'focusB':
@@ -181,6 +210,8 @@ export function planNextSession(input: PlanInput): SessionPlan {
           focusKeys: focusKeys.slice(1, 2),
           reviewKeys: [],
           bigrams: filterBigrams(allBigrams, focusKeys.slice(1, 2)),
+          ...(targetWords.length > 2 ? { targetWords: targetWords.slice(2, 4) } : {}),
+          ...(targetTerms.length > 2 ? { targetTerms: targetTerms.slice(2, 4) } : {}),
           allowedLayers,
         }
       case 'integration':
@@ -189,6 +220,8 @@ export function planNextSession(input: PlanInput): SessionPlan {
           focusKeys,
           reviewKeys,
           bigrams: allBigrams,
+          ...(targetWords.length > 0 ? { targetWords } : {}),
+          ...(targetTerms.length > 0 ? { targetTerms } : {}),
           allowedLayers,
         }
       case 'warmup':
@@ -215,7 +248,137 @@ export function planNextSession(input: PlanInput): SessionPlan {
     reviewKeys,
     bigrams: allBigrams,
     notes,
+    ...(input.paceReason ? { paceReason: input.paceReason } : {}),
+    configuredTargetWpm: input.configuredTargetWpm ?? input.targetWpm ?? defaultTargetWpm(input.kind),
   }
+}
+
+
+interface TokenRange {
+  value: string
+  start: number
+  end: number
+}
+
+function extractWordRanges(
+  units: readonly string[],
+  reached: number,
+): TokenRange[] {
+  const ranges: TokenRange[] = []
+  let start = 0
+  while (start < reached) {
+    while (start < reached && /\s/u.test(units[start] ?? '')) start += 1
+    if (start >= reached) break
+    let end = start
+    while (end < reached && !/\s/u.test(units[end] ?? '')) end += 1
+    ranges.push({ value: units.slice(start, end).join(''), start, end })
+    start = Math.max(end + 1, start + 1)
+  }
+  return ranges
+}
+
+/** Identifier/operator-aware tokenization for code profiles; punctuation-only
+ * single-character keys remain the responsibility of key and bigram stats. */
+function extractCodeTokenRanges(
+  units: readonly string[],
+  reached: number,
+): TokenRange[] {
+  const text = units.slice(0, reached).join('')
+  const pattern = /[A-Za-z_$][A-Za-z0-9_$]*|===|!==|=>|==|!=|<=|>=|&&|\|\||\+\+|--|\?\?|\?\./gu
+  const offsetToUnit = new Map<number, number>()
+  let utf16Offset = 0
+  for (let position = 0; position < reached; position += 1) {
+    offsetToUnit.set(utf16Offset, position)
+    utf16Offset += units[position]?.length ?? 0
+  }
+  const ranges: TokenRange[] = []
+  for (const match of text.matchAll(pattern)) {
+    const index = match.index ?? 0
+    const value = match[0]
+    const start = offsetToUnit.get(index) ?? index
+    ranges.push({ value, start, end: start + Array.from(value).length })
+  }
+  return ranges
+}
+
+interface WordDifficulty {
+  opportunities: number
+  affected: number
+}
+
+/**
+ * Ranks words by repeated trouble, not raw error count. Each occurrence is
+ * counted once even if several mistakes happened inside it. Slow words are
+ * included only when multiple transitions are clearly slower than the user's
+ * own profile median. The newest sessions carry the most weight.
+ */
+export function rankDifficultTerms(
+  summaries: readonly SessionSummary[],
+  profileId: string,
+  baselineMedianMs: number | null,
+  limit = 4,
+): string[] {
+  const recent = summaries
+    .filter((summary) => summary.profileId === profileId && summary.completed)
+    .slice()
+    .sort((a, b) => b.startedAtEpoch - a.startedAtEpoch || a.id.localeCompare(b.id))
+    .slice(0, 12)
+    .reverse()
+  const scores = new Map<string, WordDifficulty>()
+
+  for (let index = 0; index < recent.length; index += 1) {
+    const summary = recent[index]!
+    const recencyWeight = Math.pow(0.88, recent.length - 1 - index)
+    const units = Array.from(summary.target)
+    const reached = Math.max(0, Math.min(summary.reachedUnits, units.length))
+    const errors = new Set(
+      summary.errors
+        .filter((event) => event.position >= 0 && event.position < reached)
+        .map((event) => event.position),
+    )
+    const slowSamples = new Map<number, number>()
+    if (baselineMedianMs !== null && baselineMedianMs > 0) {
+      for (const sample of summary.samples) {
+        if (sample.to >= 0 && sample.to < reached && sample.ms > baselineMedianMs * 1.6) {
+          slowSamples.set(sample.to, (slowSamples.get(sample.to) ?? 0) + 1)
+        }
+      }
+    }
+
+    const tokens =
+      summary.kind === 'code'
+        ? extractCodeTokenRanges(units, reached)
+        : extractWordRanges(units, reached)
+
+    for (const token of tokens) {
+      if (token.value.length < 2 || token.value.length > 24) continue
+      let errorCount = 0
+      let slowCount = 0
+      for (let position = token.start; position < token.end; position += 1) {
+        if (errors.has(position)) errorCount += 1
+        slowCount += slowSamples.get(position) ?? 0
+      }
+      const entry = scores.get(token.value) ?? { opportunities: 0, affected: 0 }
+      entry.opportunities += recencyWeight
+      // Errors are strong evidence; repeated slow transitions are weaker
+      // evidence and should not overfit a single hesitation.
+      if (errorCount > 0 || slowCount >= 2) {
+        entry.affected += recencyWeight * (errorCount > 0 ? 1 : 0.65)
+      }
+      scores.set(token.value, entry)
+    }
+  }
+
+  return [...scores.entries()]
+    .filter(([, value]) => value.opportunities >= 1.8 && value.affected > 0)
+    .map(([word, value]) => {
+      const confidence = value.opportunities / (value.opportunities + 2)
+      const smoothedRate = (value.affected + 0.35) / (value.opportunities + 2)
+      return { word, score: smoothedRate * confidence, evidence: value.affected }
+    })
+    .sort((a, b) => b.score - a.score || b.evidence - a.evidence || a.word.localeCompare(b.word))
+    .slice(0, Math.max(0, limit))
+    .map(({ word }) => word)
 }
 
 export function totalMinutes(plan: SessionPlan): number {
@@ -297,6 +460,7 @@ export interface TargetedDrillInput {
   bigrams?: readonly string[]
   targetWords?: readonly string[]
   targetWpm?: number
+  configuredTargetWpm?: number
   minutes?: number
   now: number
   seed: number
@@ -365,5 +529,6 @@ export function planTargetedDrill(input: TargetedDrillInput): SessionPlan {
     reviewKeys: [],
     bigrams: validBigrams,
     notes: ['Interleaved targeted micro-drill.'],
+    configuredTargetWpm: input.configuredTargetWpm ?? input.targetWpm ?? defaultTargetWpm(input.kind),
   }
 }

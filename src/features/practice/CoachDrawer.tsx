@@ -11,9 +11,11 @@ export interface CoachDrawerProps {
 const BADGE_LABELS: Record<CoachNarrativeEntry['kind'], string> = {
   focus: 'Focus',
   bigram: 'Letter pairs',
+  words: 'Word / token focus',
   review: 'Review',
   mastered: 'Graduated',
   guardrail: 'Pace ease',
+  pace: 'Pace adjustment',
   baseline: 'Baseline',
 }
 

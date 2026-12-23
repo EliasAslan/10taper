@@ -309,21 +309,6 @@ export function classifyError(
     return 'layerSlip'
   }
 
-  if (targetUnits !== undefined && error.position > 0) {
-    const prevChar = targetUnits[error.position - 1]
-    const prevFinger = prevChar !== undefined ? fingerFor(prevChar) : null
-    const expectedFinger = fingerFor(error.expectedChar)
-    if (
-      prevFinger !== null &&
-      expectedFinger !== null &&
-      expectedFinger.finger !== 'thumb' &&
-      prevFinger.hand === expectedFinger.hand &&
-      prevFinger.finger === expectedFinger.finger
-    ) {
-      return 'sameFingerSequence'
-    }
-  }
-
   if (expected !== null) {
     const expPos = CODE_COORDS.get(expected.code)
     const actPos = CODE_COORDS.get(actualCode)
@@ -346,6 +331,25 @@ export function classifyError(
     expectedFinger.hand !== actualFinger.hand
   ) {
     return 'oppositeHand'
+  }
+
+  // This label is only justified when the previous intended key and the
+  // mistyped key both use the same finger as the expected key.
+  if (targetUnits !== undefined && error.position > 0) {
+    const prevChar = targetUnits[error.position - 1]
+    const prevFinger = prevChar !== undefined ? fingerFor(prevChar) : null
+    if (
+      prevFinger !== null &&
+      expectedFinger !== null &&
+      actualFinger !== null &&
+      expectedFinger.finger !== 'thumb' &&
+      prevFinger.hand === expectedFinger.hand &&
+      prevFinger.finger === expectedFinger.finger &&
+      actualFinger.hand === expectedFinger.hand &&
+      actualFinger.finger === expectedFinger.finger
+    ) {
+      return 'sameFingerSequence'
+    }
   }
 
   return 'other'
@@ -503,7 +507,7 @@ export function buildConfusionMatrix(
 /* -------------------------------------------------------------------------- */
 
 export interface CoachNarrativeEntry {
-  kind: 'focus' | 'bigram' | 'review' | 'mastered' | 'guardrail' | 'baseline'
+  kind: 'focus' | 'bigram' | 'words' | 'review' | 'mastered' | 'guardrail' | 'pace' | 'baseline'
   title: string
   detail: string
 }
@@ -546,6 +550,14 @@ export function buildCoachNarrative(
     })
   }
 
+  if (plan.paceReason && !guardrailActive) {
+    entries.push({
+      kind: 'pace',
+      title: 'Target pace adjusted',
+      detail: plan.paceReason,
+    })
+  }
+
   if (plan.focus.length > 0) {
     for (const focus of plan.focus) {
       const stat = keyStatsByChar.get(focus.key)
@@ -575,6 +587,21 @@ export function buildCoachNarrative(
     })
   }
 
+  const plannedWords = [...new Set(
+    plan.blocks.flatMap((block) => block.targetWords ?? []),
+  )]
+  const plannedTerms = [...new Set(
+    plan.blocks.flatMap((block) => block.targetTerms ?? []),
+  )]
+  const plannedTargets = plan.kind === 'code' ? plannedTerms : plannedWords
+  if (plannedTargets.length > 0) {
+    entries.push({
+      kind: 'words',
+      title: plan.kind === 'code' ? 'Revisiting difficult code tokens' : 'Revisiting difficult words',
+      detail: `These ${plan.kind === 'code' ? 'tokens' : 'words'} repeatedly contained first-pass errors or unusually slow transitions in your recent sessions: ${plannedTargets.join(', ')}.`,
+    })
+  }
+
   if (plan.bigrams.length > 0) {
     const shown = plan.bigrams
       .slice(0, 5)
@@ -583,7 +610,9 @@ export function buildCoachNarrative(
     entries.push({
       kind: 'bigram',
       title: 'Practicing tricky letter pairs',
-      detail: `Adding more words with ${shown} to smooth out slow or error-prone transitions.`,
+      detail: plan.kind === 'code'
+        ? `Selecting more snippets with ${shown} to smooth out slow or error-prone transitions.`
+        : `Adding more words with ${shown} to smooth out slow or error-prone transitions.`,
     })
   }
 
@@ -619,7 +648,9 @@ export function buildCoachNarrative(
   const headline =
     plan.focus.length > 0
       ? `Focusing on ${plan.focus.map((f) => `"${formatKey(f.key)}"`).join(' and ')} based on ${stats.windowSessions} recent ${profileLabel} ${stats.windowSessions === 1 ? 'session' : 'sessions'}.`
-      : `Balanced ${profileLabel} practice while building 20 attempts per key.`
+      : plannedTargets.length > 0
+        ? `Reinforcing ${plannedTargets.length} difficult ${plan.kind === 'code' ? 'code tokens' : 'words'} identified from recent sessions.`
+        : `Balanced ${profileLabel} practice while building 20 attempts per key.`
 
   return { headline, entries }
 }
@@ -631,6 +662,8 @@ export function buildCoachNarrative(
 export interface MissedKeyEntry {
   expected: string
   count: number
+  opportunities: number
+  errorsPer100: number
   sharePct: number
   topSubstitution: { actual: string; count: number } | null
   category: ErrorCategory
@@ -648,6 +681,8 @@ export interface ErrorContextEntry {
   prevChar: string
   expectedChar: string
   count: number
+  opportunities: number
+  errorsPer100: number
   topActual: string
 }
 
@@ -661,6 +696,8 @@ export interface ErrorDrillPrescription {
 
 export interface ErrorReport {
   totalErrors: number
+  totalCharacters: number
+  errorsPer100Chars: number
   totalSessions: number
   sessionsWithErrors: number
   cleanSessions: number
@@ -735,6 +772,7 @@ export function buildErrorReport(
   }
 
   let totalErrors = 0
+  let totalCharacters = 0
   let sessionsWithErrors = 0
 
   const missedKeyMap = new Map<
@@ -754,6 +792,9 @@ export function buildErrorReport(
       slips: Map<string, { expected: string; actual: string; count: number }>
     }
   >()
+
+  const keyOpportunityMap = new Map<string, number>()
+  const contextOpportunityMap = new Map<string, number>()
 
   const contextMap = new Map<
     string,
@@ -782,6 +823,21 @@ export function buildErrorReport(
       sessionsWithErrors += 1
     }
     const units = Array.from(summary.target)
+    totalCharacters += units.length
+
+    // Denominators matter: raw error counts over-rank common characters and
+    // long passages. Count every opportunity before examining error events.
+    for (let position = 0; position < units.length; position += 1) {
+      const char = units[position]
+      if (char !== undefined) {
+        keyOpportunityMap.set(char, (keyOpportunityMap.get(char) ?? 0) + 1)
+      }
+      const prev = units[position - 1]
+      if (position > 0 && prev !== undefined && char !== undefined && prev !== '\n' && char !== '\n') {
+        const bigram = `${prev}${char}`
+        contextOpportunityMap.set(bigram, (contextOpportunityMap.get(bigram) ?? 0) + 1)
+      }
+    }
 
     for (const error of summary.errors) {
       totalErrors += 1
@@ -961,7 +1017,13 @@ export function buildErrorReport(
   }
 
   const topMissedKeys: MissedKeyEntry[] = [...missedKeyMap.entries()]
-    .sort((a, b) => b[1].count - a[1].count || a[0].localeCompare(b[0]))
+    .sort((a, b) => {
+      const aOpp = keyOpportunityMap.get(a[0]) ?? 0
+      const bOpp = keyOpportunityMap.get(b[0]) ?? 0
+      const aRate = aOpp >= 5 ? a[1].count / aOpp : -1
+      const bRate = bOpp >= 5 ? b[1].count / bOpp : -1
+      return bRate - aRate || b[1].count - a[1].count || a[0].localeCompare(b[0])
+    })
     .slice(0, limit)
     .map(([expected, entry]) => {
       const topSub = [...entry.subs.entries()].sort(
@@ -970,6 +1032,8 @@ export function buildErrorReport(
       return {
         expected,
         count: entry.count,
+        opportunities: keyOpportunityMap.get(expected) ?? 0,
+        errorsPer100: (entry.count / Math.max(1, keyOpportunityMap.get(expected) ?? 0)) * 100,
         sharePct: totalErrors > 0 ? (entry.count / totalErrors) * 100 : 0,
         topSubstitution:
           topSub !== undefined ? { actual: topSub[0], count: topSub[1] } : null,
@@ -998,7 +1062,13 @@ export function buildErrorReport(
     })
 
   const topErrorContexts: ErrorContextEntry[] = [...contextMap.entries()]
-    .sort((a, b) => b[1].count - a[1].count || a[0].localeCompare(b[0]))
+    .sort((a, b) => {
+      const aOpp = contextOpportunityMap.get(a[0]) ?? 0
+      const bOpp = contextOpportunityMap.get(b[0]) ?? 0
+      const aRate = aOpp >= 3 ? a[1].count / aOpp : -1
+      const bRate = bOpp >= 3 ? b[1].count / bOpp : -1
+      return bRate - aRate || b[1].count - a[1].count || a[0].localeCompare(b[0])
+    })
     .slice(0, limit)
     .map(([bigram, entry]) => {
       const topActual =
@@ -1010,6 +1080,8 @@ export function buildErrorReport(
         prevChar: entry.prevChar,
         expectedChar: entry.expectedChar,
         count: entry.count,
+        opportunities: contextOpportunityMap.get(bigram) ?? 0,
+        errorsPer100: (entry.count / Math.max(1, contextOpportunityMap.get(bigram) ?? 0)) * 100,
         topActual,
       }
     })
@@ -1065,6 +1137,8 @@ export function buildErrorReport(
   const totalSessions = summaries.length
   return {
     totalErrors,
+    totalCharacters,
+    errorsPer100Chars: totalCharacters > 0 ? (totalErrors / totalCharacters) * 100 : 0,
     totalSessions,
     sessionsWithErrors,
     cleanSessions: Math.max(0, totalSessions - sessionsWithErrors),

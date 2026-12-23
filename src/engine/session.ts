@@ -1,4 +1,5 @@
 import { computeSessionMetrics } from './metrics'
+import { DEFAULT_PAUSE_THRESHOLD_MS } from './types'
 import type {
   BackspaceInput,
   InsertInput,
@@ -22,7 +23,7 @@ import type {
  */
 export function createSession(config: SessionConfig): SessionState {
   const units = Array.from(config.target)
-  const pauseThresholdMs = config.pauseThresholdMs ?? 1000
+  const pauseThresholdMs = config.pauseThresholdMs ?? DEFAULT_PAUSE_THRESHOLD_MS
 
   return {
     target: units,
@@ -226,16 +227,16 @@ function advanceClock(state: SessionState, t: number): void {
   if (state.lastEventAt !== null) {
     const delta = t - state.lastEventAt
     if (delta > 0) {
-      if (delta <= state.pauseThresholdMs) {
+      if (delta <= 1000) {
         state.activeMs += delta
-      } else {
+      } else if (delta > state.pauseThresholdMs) {
         state.seq += 1
         state.events.push({
           kind: 'pause',
           seq: state.seq,
           t,
           position: state.position,
-          durationMs: delta,
+          durationMs: delta - state.pauseThresholdMs,
         })
       }
     }
@@ -277,7 +278,7 @@ function applyBlur(state: SessionState, t: number): SessionState {
   const next = cloneState(state)
   if (next.lastEventAt !== null) {
     const delta = t - next.lastEventAt
-    if (delta > 0 && delta <= next.pauseThresholdMs) next.activeMs += delta
+    if (delta > 0 && delta <= 1000) next.activeMs += delta
   }
   next.lastEventAt = null
   next.timing.pendingDeadKey = null
@@ -458,6 +459,25 @@ function recordTimingSample(state: SessionState, position: number, t: number): v
   }
 }
 
+function elapsedExcludingPauses(
+  start: number,
+  end: number,
+  events: readonly RecordedEvent[],
+): number {
+  const elapsed = Math.max(0, end - start)
+  let paused = 0
+  for (const event of events) {
+    if (event.kind !== 'pause') continue
+    const pauseStart = event.t - event.durationMs
+    const overlap = Math.max(
+      0,
+      Math.min(end, event.t) - Math.max(start, pauseStart),
+    )
+    paused += overlap
+  }
+  return Math.max(0, elapsed - paused)
+}
+
 function fillRepairLatency(
   state: SessionState,
   position: number,
@@ -473,7 +493,7 @@ function fillRepairLatency(
       if (event.repairLatencyMs === undefined) {
         state.events[index] = {
           ...event,
-          repairLatencyMs: Math.max(0, t - event.t),
+          repairLatencyMs: elapsedExcludingPauses(event.t, t, state.events),
         }
       }
       return
@@ -511,7 +531,7 @@ function applyBackspace(
       deletedChar,
       deletedExpected: state.target[position] ?? '',
       linkedErrorSeq: errorSeq,
-      cycleMs: linked === undefined ? 0 : Math.max(0, t - linked.t),
+      cycleMs: linked === undefined ? 0 : elapsedExcludingPauses(linked.t, t, state.events),
     })
     return
   }

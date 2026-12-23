@@ -5,6 +5,36 @@ import type { Hesitation, SessionMetrics, SessionState, TimingSample } from './t
  * Percentages are fractions in `[0, 1]`; WPM values use the five-character
  * word convention.
  */
+/**
+ * Live net WPM uses the same wall-clock basis as the completed-session metric.
+ * While running, `now` is the current monotonic timestamp. While paused, the
+ * clock stops at pauseStartedAt (or the last input timestamp for an inter-block
+ * transition). A pending incorrect character is not counted as completed text.
+ */
+export function computeLiveNetWpm(
+  state: SessionState,
+  now: number,
+  running: boolean,
+): number {
+  if (state.startedAt === null) return 0
+  const end = state.phase === 'finished'
+    ? (state.endedAt ?? state.lastEventAt ?? state.startedAt)
+    : running
+      ? Math.max(state.startedAt, now)
+      : (state.timing.pauseStartedAt ?? state.lastEventAt ?? state.startedAt)
+  const elapsedMs = Math.max(0, end - state.startedAt)
+  const completedPauseMs = state.events.reduce(
+    (total, event) => total + (event.kind === 'pause' ? event.durationMs : 0),
+    0,
+  )
+  const wallMs = Math.max(0, elapsedMs - completedPauseMs)
+  const correctUnits = Math.max(
+    0,
+    state.position - (state.phase === 'error' ? 1 : 0),
+  )
+  return wallMs > 0 ? (correctUnits * 60_000) / (5 * wallMs) : 0
+}
+
 export function computeSessionMetrics(state: SessionState): SessionMetrics {
   const targetUnits = state.target.length
   const firstAttemptCorrect = state.firstAttempts.filter(
@@ -41,7 +71,12 @@ export function computeSessionMetrics(state: SessionState): SessionMetrics {
 
   const start = state.startedAt ?? 0
   const end = state.endedAt ?? state.lastEventAt ?? start
-  const wallMs = Math.max(0, end - start)
+  const elapsedMs = Math.max(0, end - start)
+  const pausedMs = state.events.reduce(
+    (total, event) => total + (event.kind === 'pause' ? event.durationMs : 0),
+    0,
+  )
+  const wallMs = Math.max(0, elapsedMs - pausedMs)
   const wallMinutes = wallMs / 60_000
   const activeMinutes = state.activeMs / 60_000
 
@@ -55,14 +90,9 @@ export function computeSessionMetrics(state: SessionState): SessionMetrics {
     )
     .map((event) => (event as { repairLatencyMs: number }).repairLatencyMs)
 
-  let errorWindowMs = 0
-  for (let position = 0; position < targetUnits; position += 1) {
-    const firstErrorAt = state.firstErrorAtPosition[position]
-    const repairedAt = state.repairCompletedAt[position]
-    if (firstErrorAt !== null && firstErrorAt !== undefined && repairedAt !== null && repairedAt !== undefined) {
-      errorWindowMs += Math.max(0, repairedAt - firstErrorAt)
-    }
-  }
+  // Repair latency is already pause-adjusted by the session engine. Sum
+  // only the first error-to-correct interval at each position.
+  const errorWindowMs = repairLatencies.reduce((total, latency) => total + latency, 0)
 
   const completed =
     state.phase === 'finished' && state.position === targetUnits

@@ -244,7 +244,7 @@ export function ParagraphFlowSurface({
     } else {
       gsap.to(inner, {
         y: -scrollY,
-        duration: 0.24,
+        duration: 0.28,
         ease: MOTION_EASE,
         overwrite: 'auto',
         force3D: true,
@@ -265,12 +265,12 @@ export function ParagraphFlowSurface({
       gsap.set(caretEl, { x: caret.x, y: caret.y, force3D: true })
       caretInitializedRef.current = true
       caretQuickXRef.current = gsap.quickTo(caretEl, 'x', {
-        duration: 0.085,
+        duration: 0.1,
         ease: MOTION_EASE,
         force3D: true,
       })
       caretQuickYRef.current = gsap.quickTo(caretEl, 'y', {
-        duration: 0.11,
+        duration: 0.12,
         ease: MOTION_EASE,
         force3D: true,
       })

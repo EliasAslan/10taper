@@ -83,7 +83,7 @@ type RecordedEvent =
   actualCode, layer, fromDeadKey,
   attemptIndexAtPosition,
   firstAttempt: true,
-  repairLatencyMs?: number   // filled when the position is finally correct
+  repairLatencyMs?: number   // pause-adjusted; filled when the position is finally correct
 }
 ```
 
@@ -139,8 +139,8 @@ Invariants:
 | `D` | Correction backspaces that removed a pending error. |
 | `I` | Idle backspaces. |
 | `B` | Blocked character attempts in `error`. |
-| `T_wall` | Minutes from first keystroke to final correct unit, including corrections and pauses. |
-| `T_active` | Minutes of intervals ≤ 1000 ms; pauses excluded. |
+| `T_wall` | Minutes from first keystroke to final correct unit, including corrections; explicit pauses and time beyond the five-second inactivity grace period are excluded. |
+| `T_active` | Minutes of intervals ≤ 1000 ms; longer gaps are not active typing time, even if they remain inside the five-second WPM grace period. |
 | `targetTime` | `60000 / (5 × targetWPM)` ms per unit. At 60 WPM: 200 ms. |
 
 ### 4.2 Session formulas
@@ -162,7 +162,9 @@ idleDeletePer100 = 100 × I / N
 
 Notes:
 
-- `netWPM` uses completed text. Because the final text is always correct, errors are penalized only through the time they consume.
+- `netWPM` uses completed text. Because the final text is always correct, errors are penalized only through the time they consume. Recorded pauses are subtracted from elapsed session time.
+- The live `Net pace` HUD uses the same pause-adjusted denominator as saved `netWPM`. Per-block speed uses active time (short gaps included, long pauses excluded) and is labelled **active WPM** so the two readings are not mistaken for the same metric.
+- The practice UI automatically pauses after **5 seconds without typing**. The input adapter stays attached, and the next typing event resumes the session. The inactivity delay itself is part of the session; time after the pause is recorded and excluded from WPM.
 - `firstPassWPM` is the honest training speed and the primary input to weakness ranking.
 - `rawWPM` counts wrong insertions but not corrections; `motorWPM` counts both.
 - `keystrokeAcc` equals `N/(N+E)` under the v1 invariant that each position has exactly one correct insertion.
@@ -173,10 +175,10 @@ Notes:
 For each position with at least one error:
 
 ```
-repairLatency = time of final correct insertion − time of first wrong insertion
+repairLatency = time of final correct insertion − time of first wrong insertion − overlapping recorded pause time
 ```
 
-Report median and p90. `errorTimeShare = sum(repairLatency) / T_wall`, valid because errors are sequential (one pending at a time).
+Report median and p90. `errorTimeShare = sum(pause-adjusted repairLatency) / T_wall`, valid because errors are sequential (one pending at a time). The engine treats gaps over five seconds as pauses but charges the first five seconds to net WPM; the UI auto-pauses at that same threshold.
 
 ### 4.4 Worked example
 
@@ -326,9 +328,9 @@ Default 12–15 minute session:
 | Block | Time | Content |
 |---|---|---|
 | Warm-up | 2 min | Mastered keys at target; no focus. |
-| Focus A | 3 min | Primary weak key + top bigrams. |
-| Focus B | 3 min | Secondary weak key, different finger/hand. |
-| Integration | 4 min | Focus material + due review, mixed. |
+| Focus A | 3 min | Primary weak key + top bigrams + highest-priority difficult words. |
+| Focus B | 3 min | Secondary weak key, different finger/hand + next word priorities. |
+| Integration | 4 min | Focus material, difficult words + due review, mixed. |
 | Flow | 2 min | Mastered material; ends competent. |
 
 Rules:
@@ -337,14 +339,16 @@ Rules:
 - If block accuracy < 95 %, shorten the block and lower the target.
 - Move one difficulty lever at a time: word frequency, punctuation, capitalization, digit density, AltGr/dead-key density, snippet complexity.
 - A key stays in focus until mastered or marked “accepted limitation” after six sessions without improvement.
-- Plan is seeded and stored with the session.
+- Natural-language profiles select up to four difficult words, while code profiles select up to four difficult whitespace-delimited code tokens, from the last 12 completed sessions. A word occurrence counts once as affected if it contains a first-pass error, or multiple transitions slower than 1.6× the profile median. Repeated evidence is recency-weighted and requires at least two weighted appearances; raw error counts alone do not decide the target.
+- Word targets are placed in focus and integration blocks; warm-up and flow remain broader fluency work. Code token targets bias selection toward curated snippets containing the identifiers or syntax tokens that repeatedly caused trouble; key and transition targets remain active too.
+- The plan uses recent completed summaries, per-key and per-bigram timing/error statistics, mastery/review state, and the user's pace history. The configured baseline is stored separately from the adapted target so +2 WPM progression can continue across sessions; changing the configured target resets that progression. It is deterministic and stored with the session.
 
 ## 9. Mastery and hysteresis
 
 - **Candidate:** median ≤ `targetTime`, error rate ≤ 2 %, attempts ≥ 40, across two consecutive sessions.
 - **Mastered:** promoted; leaves focus, enters review.
 - **Demotion:** two consecutive sessions with median > 1.1× target or error rate > 4 %.
-- **Target speed:** +2 WPM after three sessions at ≥ 98 % first-pass; −2 WPM after two sessions below 96 %.
+- **Target speed:** +2 WPM after three consecutive completed sessions at ≥97.5% first-pass accuracy and at/above the current target pace; reduce the target by 10% after three consecutive sessions below 96%; otherwise hold.
 
 Initial thresholds; tune with the simulator.
 
@@ -420,7 +424,7 @@ plan + content pack + seed + recent snippet ids
 | Natural target | 60 WPM | Adjustable |
 | Code target | 40 WPM | Adjustable |
 | Session length | 12–15 min | 2/3/3/4/2 |
-| Pause threshold | 1000 ms | Natural; code may use 2000 ms later |
+| Engine long-gap threshold | 1000 ms | Records long gaps as pauses in event replay |
 | Key attempts gate | 20 | |
 | Key timing gate | 15 | |
 | Bigram attempts gate | 10 | |
